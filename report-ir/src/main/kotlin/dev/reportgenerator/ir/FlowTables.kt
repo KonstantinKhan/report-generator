@@ -121,7 +121,8 @@ object FlowTables {
                     val cell = spec.rowCells.getValue(column.id)
                     IrCell(
                         if (column.id == lineColumn) "" else renderers.getValue(column.id).render(item, data, rows),
-                        style = rowStyles.getValue(column.id), align = (cell.align ?: column.align).toIr()
+                        style = rowStyles.getValue(column.id), align = (cell.align ?: column.align).toIr(),
+                        keepNormativeReference = cell.keepNormativeReference
                     )
                 },
                 subTitle = subTitle

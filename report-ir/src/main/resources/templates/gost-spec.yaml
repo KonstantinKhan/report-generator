@@ -247,7 +247,7 @@ blocks:
           # the position is the one of the item (documentation has none: the cell is empty)
           position: {bind: "${item.position}", optional: true, style: data}
           designation: {bind: "${item.designation}", optional: true, style: data}
-          name: {bind: "${item.name}", style: data}
+          name: {bind: "${item.name}", style: data, keepNormativeReference: true}
           # materials: the number as is, no rounding (up to 60 decimals: the pattern limit), trailing zeros trimmed,
           # decimal comma (1,5; 0,35; 0,000002; 3). Every other section
           # is a whole count (rounded half up): Loodsman counts them in pieces.

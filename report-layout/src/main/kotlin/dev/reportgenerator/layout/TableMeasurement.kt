@@ -132,7 +132,10 @@ fun measureGroupHeader(
 // blank on lineIndex > 0 — no separate "don't repeat on continuation" branch needed.
 fun splitRowIntoPhysicalRows(row: IrRow, columns: List<IrColumn>, textMeasurer: TextMeasurer): List<List<IrCell>> {
     val linesPerColumn = row.cells.mapIndexed { index, cell ->
-        textMeasurer.measure(cell.text, cell.style, cellTextWidth(columns[index].width), breakLongWords = true).lines
+        textMeasurer.measure(
+            cell.text, cell.style, cellTextWidth(columns[index].width),
+            breakLongWords = true, keepNormativeReference = cell.keepNormativeReference
+        ).lines
     }
     val physicalCount = (linesPerColumn.maxOfOrNull { it.size } ?: 0).coerceAtLeast(1)
 

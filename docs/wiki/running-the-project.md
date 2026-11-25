@@ -20,7 +20,7 @@
 несколько страниц, а `PdfBoxTextMeasurer` заново разбирает TTF на каждый `measure()`, поэтому в их `build.gradle.kts`
 стоит `maxHeapSize = "4g"`: не убирайте и не уменьшайте, иначе тесты падают с `OutOfMemoryError`.
 
-## Сгенерировать реальный документ
+## Сгенерировать спецификацию на встроенных тестовых данных
 
 ```bash
 ./gradlew :report-cli:run --args="output"
@@ -33,6 +33,82 @@
 файл и на изменённый исходник. Реальный случай из практики: пользователь поменял размер шрифта в `Styles.kt`, посмотрел на
 PDF — visually показалось, что не изменилось. Причина была банальной: PDF был сгенерирован ДО правки (`report-cli:run` после
 правки не перезапускали).
+
+## Как показать результат в PDF
+
+Порядок показа: сначала PDF на тестовых данных, затем на реальных. Для изменений в раскладке сравнивайте **«до» и «после» на одних данных**, указывайте страницу, позицию и что изменилось. Каталог `output/` игнорируется Git; не коммитьте PDF с данными ЛОЦМАН.
+
+### Тестовые данные: перенос нормативных обозначений
+
+Из корня репозитория:
+
+```bash
+OUT="$PWD/output/normative-wrap"
+GOLDEN_PDF_DIR="$OUT" ./gradlew :reports:specification:test \
+  --tests '*NormativeReferenceLayoutTest' --rerun-tasks
+```
+
+Тест проверяет разбивку строк и сохраняет `test-before.pdf` и `test-after.pdf`: «до» строится на той же фикстуре с выключенным правилом переноса. В PDF есть все четыре граничных примера (`ГОСТ`, `ГОСТ Р`, `ТУ`, `СТО`) и контрольная короткая строка, которая не переносится.
+
+### Реальные данные: удалённый ЛОЦМАН
+
+Что нужно для доступа и какие REST-методы используются — [интеграция с ЛОЦМАН](loodsman-integration.md#проверка-на-удалённом-лоцман-через-rest). Из корня репозитория, в первом терминале (Bash):
+
+```bash
+# Загрузить только четыре ключа из .env в формате KEY=VALUE без кавычек, не выполняя файл как скрипт.
+while IFS='=' read -r key value || [ -n "$key" ]; do
+  case "$key" in
+    LOODSMAN_BASE_URL|LOODSMAN_DB_NAME|LOODSMAN_USERNAME|LOODSMAN_PASSWORD)
+      export "$key=${value%$'\r'}" ;;
+  esac
+done < .env
+
+# Не выводить тело ответа; проверяем только статус REST.
+BASE_URL="$LOODSMAN_BASE_URL"
+case "$BASE_URL" in
+  http://*|https://*) ;;
+  *) BASE_URL="https://$BASE_URL" ;;
+esac
+curl -fsS --connect-timeout 5 --max-time 10 -o /dev/null -w 'ЛОЦМАН HTTP %{http_code}\n' \
+  "${BASE_URL%/}/api/v4/Auth/databases"
+
+export REPORT_OUTPUT_DIR="$PWD/output/normative-wrap/server-files"
+export SERVER_PORT=18080
+./gradlew :report-server:run
+```
+
+Запускайте сервис в доверенной сети: локальный маршрут генерации использует учётные данные из окружения. Во втором терминале (Bash; для разбора JSON нужен `jq`) после готовности сервиса:
+
+```bash
+BASE=http://127.0.0.1:18080
+OUT="$PWD/output/normative-wrap"
+mkdir -p "$OUT"
+curl -fsS "$BASE/health" &&
+  response=$(curl -fsS --max-time 120 -X POST "$BASE/specifications/4757") &&
+  id=$(printf '%s\n' "$response" | jq -er '.id') &&
+  curl -fsS "$BASE/reports/$id" -o "$OUT/real-4757-after.pdf"
+```
+
+Для PDF «до» повторите запрос к сборке без изменения, с тем же `versionId` и параметрами, сохранив ответ как `real-4757-before.pdf`. Остановите сервис после проверки (`Ctrl+C` в первом терминале).
+
+### Открыть и сравнить PDF
+
+На macOS открывайте файлы напрямую, а не только отправляйте пользователю ссылки, которые интерфейс может не открыть:
+
+```bash
+OUT="$PWD/output/normative-wrap"
+open -a Preview "$OUT/test-before.pdf" "$OUT/test-after.pdf"
+open -a Preview "$OUT/real-4757-before.pdf" "$OUT/real-4757-after.pdf"
+```
+
+В интерфейсе без рабочего стола приложите PDF, если поддерживаются вложения; иначе укажите абсолютные пути и покажите PNG-фрагмент нужного места. `pdfinfo` проверяет число страниц, `pdftotext -layout` помогает найти изменившуюся строку, а `pdftoppm` выводит страницу для визуального сравнения:
+
+```bash
+pdftoppm -f 4 -l 4 -r 150 -png -singlefile "$OUT/real-4757-after.pdf" "$OUT/real-4757-after-page4"
+open -a Preview "$OUT/real-4757-after-page4.png"
+```
+
+Контроль на реальных данных: на странице 4, позиция 25 («Пенополиуретан ППУ 202-1»), `ТУ 6-05-234-72` должно быть на следующей строке целиком. Число страниц в этой проверке осталось 7.
 
 ## Отрисовать свой YAML-шаблон: `runTemplate`
 

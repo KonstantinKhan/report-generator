@@ -79,7 +79,7 @@ SVG/PDF рендереры, end-to-end), плюс то, чего в плане �
 - **[development-status.md](development-status.md)** — что сделано по фазам,
   список коммитов, раздел ветки `engine`
 - **[running-the-project.md](running-the-project.md)** — как собрать,
-  прогнать тесты, `runTemplate`, golden-тесты, сгенерировать реальный PDF/SVG
+  прогнать тесты, `runTemplate`, golden-тесты, [получить и открыть PDF «до/после» на тестовых данных и из ЛОЦМАН](running-the-project.md#как-показать-результат-в-pdf)
 
 ## Если нужно быстро
 

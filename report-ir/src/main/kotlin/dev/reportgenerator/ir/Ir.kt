@@ -152,5 +152,6 @@ data class IrCell(
     val style: TextStyle = Styles.tableText,
     val orientation: TextOrientation = TextOrientation.HORIZONTAL,
     val align: TextAlign = TextAlign.LEFT,
-    val manualLines: List<String>? = null
+    val manualLines: List<String>? = null,
+    val keepNormativeReference: Boolean = false
 )

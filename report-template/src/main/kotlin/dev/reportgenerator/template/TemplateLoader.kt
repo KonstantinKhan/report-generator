@@ -532,14 +532,15 @@ private class Reader {
         if (node is YamlNull) return FlowRowCell()
         if (node is YamlScalar) return FlowRowCell(text = node.content)
         val m = node.asMap(path)
-        m.allow(path, "text", "bind", "format", "optional", "align", "style", "cases")
+        m.allow(path, "text", "bind", "format", "optional", "align", "style", "cases", "keepNormativeReference")
         return FlowRowCell(
             text = m.string("text", path), bind = m.string("bind", path),
             format = m.optional("format")?.let { format(it, "$path.format") },
             optional = m.optional("optional")?.let { bool(it, "$path.optional") } ?: false,
             align = m.optional("align")?.let { flowAlign(it, "$path.align") },
             style = m.string("style", path),
-            cases = m.optional("cases")?.asList("$path.cases")?.items?.mapIndexed { i, n -> flowCase(n, "$path.cases[$i]") } ?: emptyList()
+            cases = m.optional("cases")?.asList("$path.cases")?.items?.mapIndexed { i, n -> flowCase(n, "$path.cases[$i]") } ?: emptyList(),
+            keepNormativeReference = m.optional("keepNormativeReference")?.let { bool(it, "$path.keepNormativeReference") } ?: false
         )
     }
 

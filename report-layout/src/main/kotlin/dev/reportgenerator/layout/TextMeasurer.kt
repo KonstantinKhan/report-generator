@@ -11,7 +11,13 @@ interface TextMeasurer {
     // left to overflow. Off by default — frame/header cells keep their historical "overflow the
     // padding but stay in the cell" behavior (e.g. "Изм" in a narrow stamp cell); only table body
     // cells (splitRowIntoPhysicalRows) opt in.
-    fun measure(text: String, style: TextStyle, maxWidth: Length, breakLongWords: Boolean = false): TextMeasurement
+    fun measure(
+        text: String,
+        style: TextStyle,
+        maxWidth: Length,
+        breakLongWords: Boolean = false,
+        keepNormativeReference: Boolean = false
+    ): TextMeasurement
 }
 
 data class TextMeasurement(
@@ -30,7 +36,9 @@ class PdfBoxTextMeasurer(
     private val fontCache = mutableMapOf<String, PDFont>()
 
     @Synchronized
-    override fun measure(text: String, style: TextStyle, maxWidth: Length, breakLongWords: Boolean): TextMeasurement {
+    override fun measure(
+        text: String, style: TextStyle, maxWidth: Length, breakLongWords: Boolean, keepNormativeReference: Boolean
+    ): TextMeasurement {
         // '\n' is a hard line break: every segment is wrapped on its own; trailing breaks are dropped, see hardBreakSegments
         val segments = hardBreakSegments(text)
         if (segments.isEmpty()) return TextMeasurement(Length.ZERO, Length.ZERO, 0, emptyList())
@@ -40,7 +48,10 @@ class PdfBoxTextMeasurer(
         // unbounded heap growth across reports; one measurement document needs one instance per font.
         val font = fontCache.getOrPut(ref.id) { fontRegistry.loadInto(measurementDocument, ref) }
         val sizePt = style.fontSizeMm / PT_TO_MM
-        val lines = segments.flatMap { wrapIntoLines(it, font, sizePt, maxWidth, breakLongWords) }
+        val lines = segments.flatMap { segment ->
+            val words = segment.split(' ').filter { it.isNotEmpty() }
+            wrapIntoLines(if (keepNormativeReference) groupNormativeReferences(words) else words, font, sizePt, maxWidth, breakLongWords)
+        }
         val width = lines.maxOf { lineWidth(it, font, sizePt) }
         val lineHeight = Length.ofMillimeters(style.fontSizeMm * LINE_HEIGHT_FACTOR)
 
@@ -61,11 +72,26 @@ class PdfBoxTextMeasurer(
         return Length.ofMillimeters(widthInPt * PT_TO_MM)
     }
 
-    // Greedy word wrap. Empty "words" from repeated/edge spaces are skipped. With breakLongWords a
-    // single word wider than maxWidth is hard-broken by characters (no hyphen) so no line exceeds
-    // maxWidth — except a lone character wider than maxWidth, which must still go somewhere.
-    private fun wrapIntoLines(text: String, font: PDFont, sizePt: Double, maxWidth: Length, breakLongWords: Boolean): List<String> {
-        val words = text.split(" ").filter { it.isNotEmpty() }
+    // Turn the type and the first word of its designation into one wrap unit, retaining ordinary spaces
+    // in the output. Work on one hard-break segment at a time; never absorb another document type.
+    private fun groupNormativeReferences(words: List<String>): List<String> = buildList {
+        var start = 0
+        while (start < words.size) {
+            var end = start + 1
+            val type = words[start].trimStart('(', '[', '«', '"')
+            if (type in NORMATIVE_TYPES) {
+                if (type == "ГОСТ" && words.getOrNull(end) == "Р") end++
+                val designation = words.getOrNull(end)
+                if (designation != null && designation.trimStart('(', '[', '«', '"') !in NORMATIVE_TYPES) end++
+            }
+            add(if (end == start + 1) words[start] else words.subList(start, end).joinToString(" "))
+            start = end
+        }
+    }
+
+    // Greedy word wrap. An oversized unit starts on a fresh line, then can be split by characters
+    // so the type stays with as much of the designation as fits. A single oversized glyph must still go somewhere.
+    private fun wrapIntoLines(words: List<String>, font: PDFont, sizePt: Double, maxWidth: Length, breakLongWords: Boolean): List<String> {
         val lines = mutableListOf<String>()
         var current = ""
 
@@ -80,8 +106,8 @@ class PdfBoxTextMeasurer(
             var rest = word
             while (breakLongWords && rest.length > 1 && lineWidth(rest, font, sizePt) > maxWidth) {
                 val fit = (1 until rest.length).lastOrNull { lineWidth(rest.substring(0, it), font, sizePt) <= maxWidth } ?: 1
-                lines += rest.substring(0, fit)
-                rest = rest.substring(fit)
+                lines += rest.substring(0, fit).trimEnd(' ')
+                rest = rest.substring(fit).trimStart(' ')
             }
             current = rest
         }
@@ -91,6 +117,7 @@ class PdfBoxTextMeasurer(
     }
 
     companion object {
+        private val NORMATIVE_TYPES = setOf("ГОСТ", "ТУ", "СТО")
         private const val PT_TO_MM = 25.4 / 72.0
         private const val LINE_HEIGHT_FACTOR = 1.2
     }

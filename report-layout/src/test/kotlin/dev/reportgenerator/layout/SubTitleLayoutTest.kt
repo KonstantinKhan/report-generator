@@ -27,7 +27,9 @@ import kotlin.test.assertTrue
 class SubTitleLayoutTest {
     // Fixed-pitch stand-in, see TotalRowLayoutTest: page-filling tables are too heavy for the real measurer.
     private val textMeasurer = object : TextMeasurer {
-        override fun measure(text: String, style: TextStyle, maxWidth: Length, breakLongWords: Boolean): TextMeasurement {
+        override fun measure(
+            text: String, style: TextStyle, maxWidth: Length, breakLongWords: Boolean, keepNormativeReference: Boolean
+        ): TextMeasurement {
             if (text.isEmpty()) return TextMeasurement(Length.ZERO, Length.ZERO, 0, emptyList())
             return TextMeasurement(Length.ofMillimeters(text.length * 2.0), Length.ofMillimeters(4.0), 1, listOf(text))
         }

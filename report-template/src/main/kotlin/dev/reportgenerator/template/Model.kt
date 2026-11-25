@@ -298,7 +298,8 @@ data class FlowRowCell(
     val optional: Boolean = false,
     val align: TextAlign? = null,
     val style: String? = null,
-    val cases: List<FlowCase> = emptyList()
+    val cases: List<FlowCase> = emptyList(),
+    val keepNormativeReference: Boolean = false
 )
 
 enum class FlowFill { NONE, BLANK }

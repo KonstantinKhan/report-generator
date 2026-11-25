@@ -30,7 +30,9 @@ class TotalRowLayoutTest {
     // Fixed-pitch stand-in (2 mm per character, 4 mm lines): the real measurer parses the font on every call, which
     // is too heavy for page-filling tables; the rows and the chains are what is tested here, not glyph widths.
     private val textMeasurer = object : TextMeasurer {
-        override fun measure(text: String, style: TextStyle, maxWidth: Length, breakLongWords: Boolean): TextMeasurement {
+        override fun measure(
+            text: String, style: TextStyle, maxWidth: Length, breakLongWords: Boolean, keepNormativeReference: Boolean
+        ): TextMeasurement {
             if (text.isEmpty()) return TextMeasurement(Length.ZERO, Length.ZERO, 0, emptyList())
             val perLine = (maxWidth.raw / 200).toInt().coerceAtLeast(1)
             val lines = ArrayList<String>()

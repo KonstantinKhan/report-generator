@@ -102,6 +102,43 @@ class PdfBoxTextMeasurerTest {
     }
 
     @Test
+    fun `GOST R moves as a whole even when only GOST fits the previous line`() {
+        val name = "Кольцо уплотнительное"
+        val text = "$name ГОСТ   Р 2.105-2019"
+        val narrow = measurer.measure("$name ГОСТ", style, 100.mm).width
+        val result = measurer.measure(text, style, narrow, breakLongWords = true, keepNormativeReference = true)
+
+        assertEquals("$name ГОСТ", measurer.measure(text, style, narrow).lines.first())
+        assertEquals(listOf(name, "ГОСТ Р 2.105-2019"), result.lines)
+    }
+
+    @Test
+    fun `an oversized designation starts beside its type then breaks without overflow`() {
+        val designation = "1234567890".repeat(4)
+        val narrow = 25.mm
+        val result = measurer.measure("Прокладка ТУ $designation", style, narrow, breakLongWords = true, keepNormativeReference = true)
+
+        assertEquals("Прокладка", result.lines.first())
+        assertTrue(result.lines[1].startsWith("ТУ 1"))
+        assertEquals(designation, result.lines.drop(1).joinToString("").removePrefix("ТУ "))
+        assertTrue(result.width <= narrow)
+    }
+
+    @Test
+    fun `an explicit break inside a normative reference is not removed`() {
+        val result = measurer.measure("Вал ГОСТ Р\n2.105-2019", style, 100.mm, keepNormativeReference = true)
+        assertEquals(listOf("Вал ГОСТ Р", "2.105-2019"), result.lines)
+    }
+
+    @Test
+    fun `the type is not matched inside another word`() {
+        val text = "Покрытие КАСТО 28.14.13-001-2026"
+        val narrow = measurer.measure("Покрытие КАСТО", style, 100.mm).width
+        val result = measurer.measure(text, style, narrow, breakLongWords = true, keepNormativeReference = true)
+        assertEquals(measurer.measure(text, style, narrow, breakLongWords = true).lines, result.lines)
+    }
+
+    @Test
     fun `empty segment is an empty line`() {
         assertEquals(listOf("а", "", "б"), measurer.measure("а\n\nб", style, maxWidth = 100.mm).lines)
     }
