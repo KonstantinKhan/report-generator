@@ -34,6 +34,10 @@ class SpecificationQueryTest : ShouldSpec({
             setOf(AttributeKey.Designation, AttributeKey.ProductDesignation, AttributeKey.Name, AttributeKey.Format)
     }
 
+    should("request the document code for the documentation order") {
+        specificationQuery(PdmNodeId(1)).attributes shouldContainAll setOf(AttributeKey.DocumentCode)
+    }
+
     should("request the attributes of the row order: material kind, standard designation, product kind, size type") {
         specificationQuery(PdmNodeId(1)).attributes shouldContainAll
             setOf(

@@ -55,6 +55,7 @@ private const val VARIANT_LINK_ID = 7
 
 // Ключевой атрибут всех видов: значение лежит в product объекта.
 private const val KEY_ATTRIBUTE = "Обозначение"
+private const val DOCUMENT_CODE_ATTRIBUTE = "Код документа"
 
 private data class ParityObj(
     val id: Int,
@@ -90,7 +91,17 @@ private class ParityLoodsman(
                     put("isEditable", true)
                 }
                 "/api/v4/MetaData/cache/version" -> JsonPrimitive(1)
-                "/api/v4/MetaData/get-attribute-list-2" -> buildJsonArray {}
+                "/api/v4/MetaData/get-attribute-list-2" -> buildJsonArray {
+                    if (objects.any { DOCUMENT_CODE_ATTRIBUTE in it.attrs }) {
+                        add(buildJsonObject {
+                            put("id", 1)
+                            put("name", DOCUMENT_CODE_ATTRIBUTE)
+                            put("attrType", 0)
+                            put("system", 0)
+                            put("onlyListItems", 0)
+                        })
+                    }
+                }
                 "/api/v4/MetaData/get-link-list" -> buildJsonArray {
                     listOf(
                         COMPOSITION_LINK_ID to COMPOSITION_LINK, DOCUMENT_LINK_ID to DOCUMENT_LINK,
@@ -320,6 +331,21 @@ class SpecificationPipelineTest : ShouldSpec({
             documentName = "Корпус",
             documentation = listOf(DocumentationItem("АБ.001 СБ", "Корпус. Сборочный чертеж")),
         )
+    }
+
+    should("load the document code for known and unmapped types and sort directly linked documents by it") {
+        val actual = loadPipeline(
+            objects = listOf(
+                ParityObj(1, "Сборочная единица", "АБ.001", mapOf("Наименование" to "Корпус")),
+                ParityObj(2, "Спецификация", "АБ.001 СП"),
+                ParityObj(3, "Инструкция", "АБ.002", mapOf(DOCUMENT_CODE_ATTRIBUTE to "ИМ")),
+                ParityObj(4, "Сборочный чертеж", "АБ.003", mapOf(DOCUMENT_CODE_ATTRIBUTE to "СБ")),
+                ParityObj(5, "Извещение", "АБ.004", mapOf(DOCUMENT_CODE_ATTRIBUTE to "И2")),
+            ),
+            edges = (2..5).map { ParityEdge(1, it, link = DOCUMENT_LINK) },
+        )
+
+        actual.documentation.map { it.designation } shouldBe listOf("АБ.003", "АБ.004", "АБ.002", "АБ.001 СП")
     }
 
     should("match document of the Сборочный чертеж type with the exact name from mapping") {

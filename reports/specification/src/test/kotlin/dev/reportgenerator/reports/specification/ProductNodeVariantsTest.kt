@@ -188,6 +188,26 @@ class ProductNodeVariantsTest : ShouldSpec({
         data.variants.single().documentation.map { it.designation } shouldBe listOf("ИЗД.001.СБ")
     }
 
+    should("keep any common document in the main part and order unique documents in the execution blocks by code") {
+        fun doc(id: Int, kind: PdmNodeKind, code: String): DocumentUsage {
+            val target = part(id)
+            return DocumentUsage(
+                target.copy(kind = kind, attributes = target.attributes + (AttributeKey.DocumentCode to AttributeValue.Text(code))),
+            )
+        }
+        val common = doc(50, PdmNodeKind.Specification, "ВС")
+        val root = withVariants(
+            execution("ИЗД.001", common, doc(51, PdmNodeKind.DetailDrawing, "ЧД")),
+            execution("ИЗД.001-02", common, doc(52, PdmNodeKind.Unmapped("Инструкция"), "ИМ"), doc(53, PdmNodeKind.AssemblyDrawing, "СБ")),
+        )
+
+        val data = root.toSpecificationData()
+
+        data.documentation.map { it.designation } shouldBe listOf("АБ.50")
+        data.variants.map { variant -> variant.documentation.map { it.designation } } shouldBe
+            listOf(listOf("АБ.51"), listOf("АБ.53", "АБ.52"))
+    }
+
     should("put the root first and the other executions by designation in natural order, not in the link order") {
         val root = withVariants(
             execution("ИЗД.001", link(part(20), 1.0)),

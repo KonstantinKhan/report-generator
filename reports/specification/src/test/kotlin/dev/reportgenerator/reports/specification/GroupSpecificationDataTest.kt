@@ -96,6 +96,20 @@ class GroupSpecificationDataTest : ShouldSpec({
         rowOf(data, drawing).values shouldBe listOf("х", "х")
     }
 
+    should("keep only assembly drawings in the grouped documentation and sort by designation, not by code") {
+        fun doc(kind: PdmNodeKind, designation: String, code: String): DocumentUsage {
+            val target = node(kind, designation, designation)
+            return DocumentUsage(target.copy(attributes = target.attributes + (AttributeKey.DocumentCode to AttributeValue.Text(code))))
+        }
+        val data = root(
+            doc(PdmNodeKind.AssemblyDrawing, "АБ.03", "СБ"),
+            doc(PdmNodeKind.DetailDrawing, "АБ.01", "ЧД"),
+            doc(PdmNodeKind.AssemblyDrawing, "АБ.02", "КУ"),
+        ).toGroupSpecificationData()
+
+        data.rows.map { it.item.name } shouldBe listOf("АБ.02", "АБ.03")
+    }
+
     should("keep a row whose every column is a dash") {
         val a = part("АБ.01")
         val variant = execution("ИЗД-2")

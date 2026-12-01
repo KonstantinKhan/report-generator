@@ -17,10 +17,9 @@ import dev.reportgenerator.reports.specification.SpecificationOrder.sortedByDesi
 import dev.reportgenerator.reports.specification.SpecificationOrder.sortedByMaterialKind
 import dev.reportgenerator.reports.specification.SpecificationOrder.sortedByStandard
 
-// Converts the product structure of the root node into the specification data. Each section takes the usages whose
-// target has the kind of the section; usages of other kinds (complex, unmapped, drawings other than the assembly
-// drawing) do not get into the sheet. The rows of a section are ordered by the rules of [SpecificationOrder] (the position from
-// Loodsman is only shown); kits are sorted by position.
+// Converts the product structure of the root node into the specification data. Composition usages are assigned to
+// sections by kind. Assembly documentation takes direct document usages regardless of the document kind.
+// The position from Loodsman is only shown, except for kits, which are sorted by position.
 //
 // Kits (комплекты): a kit with the purpose («Назначение комплекта», link attribute) is not an item of any section, it
 // gives the note of the sheet instead (`kitNotes`, from the root and every execution). A kit without the purpose and with
@@ -125,10 +124,7 @@ private fun PdmNode.sectionsOf(
     // A kit or a document set with the purpose is a note, not an item: it is left out of every section.
     val composition = usages.filterIsInstance<CompositionUsage>().filter { it.isShown(documentSets) && keep(it.itemKey()) }
     return Sections(
-        documentation = usages.filterIsInstance<DocumentUsage>()
-            .filter { it.isSpecificationDocument() && keep(ItemKey(it.target.id.asInt(), null)) }
-            .map { it.target.toDocumentationItem() }
-            .sortedWith(documentationOrder),
+        documentation = documentationRows(keep),
         assemblies = composition.ofKind(PdmNodeKind.Assembly).map { it.toAssemblyItem(replacements) }.sortedByDesignationAndName(),
         parts = composition.ofKind(PdmNodeKind.Part).map { it.toPartItem(replacements) }.sortedByDesignationAndName(),
         standards = composition.ofKind(PdmNodeKind.Standard).map { it.toStandardItem(replacements) }.sortedByStandard(),
@@ -151,6 +147,8 @@ internal data class ItemKey(val targetId: Int, val quantity: Quantity?)
 
 internal fun CompositionUsage.itemKey(): ItemKey = ItemKey(target.id.asInt(), quantity)
 
+private fun DocumentUsage.itemKey(): ItemKey = ItemKey(target.id.asInt(), null)
+
 // The composition usage gets into the sheet: a kit or a document set with the purpose is a note, and a document set gets in
 // only in the root and the executions (`documentSets`) with an operational documents list.
 internal fun CompositionUsage.isShown(documentSets: Boolean): Boolean = kitPurpose() == null &&
@@ -160,8 +158,9 @@ internal fun CompositionUsage.isShown(documentSets: Boolean): Boolean = kitPurpo
 // the purpose is a note, so it does not take part in the comparison of the executions.
 private fun PdmNode.specificationKeys(): Set<ItemKey> =
     usages.filterIsInstance<CompositionUsage>().filter { it.isShown(documentSets = true) }.mapTo(HashSet()) { it.itemKey() } +
-        usages.filterIsInstance<DocumentUsage>().filter { it.isSpecificationDocument() }
-            .mapTo(HashSet()) { ItemKey(it.target.id.asInt(), null) }
+        usages.filterIsInstance<DocumentUsage>()
+            .filter { if (kind == PdmNodeKind.Assembly) it.target.documentationLabel() != null else it.isSpecificationDocument() }
+            .mapTo(HashSet()) { it.itemKey() }
 
 // Purpose of a kit or a document set (link attribute «Назначение комплекта», the same for both kinds): the text of the
 // attribute, null for any other usage, a kit or a document set without the purpose, or a blank purpose.
@@ -217,11 +216,34 @@ internal fun PdmNode.designationLabel(): String = when (val value = attributeTex
     is TextState.NotLoaded -> throw SpecificationDataException("Node ${id.asInt()}: designation is not loaded")
 }
 
-// Which documents get into the documentation section. Kept as a named function: the rule will be refined later.
+// The grouped specification and the blocks of kits still show only assembly drawings.
 internal fun DocumentUsage.isSpecificationDocument(): Boolean = target.kind == PdmNodeKind.AssemblyDrawing
 
-// Order of the documentation section: by designation, without one by name.
 internal val documentationOrder: Comparator<DocumentationItem> = compareBy { it.designation ?: it.name }
+
+private fun PdmNode.documentationRows(keep: (ItemKey) -> Boolean): List<DocumentationItem> {
+    val documents = usages.filterIsInstance<DocumentUsage>().filter { keep(it.itemKey()) }
+    if (kind != PdmNodeKind.Assembly) {
+        return documents.filter { it.isSpecificationDocument() }
+            .map { it.target.toDocumentationItem() }
+            .sortedWith(documentationOrder)
+    }
+
+    return documents.mapNotNull { usage ->
+        val document = usage.target
+        val (designation, name) = document.documentationLabel() ?: return@mapNotNull null
+        val rank = DocumentationCodeOrder.rank(document.attributeValue(AttributeKey.DocumentCode))
+        rank to document.documentationItem(designation, name)
+    }.sortedWith(compareBy<Pair<Int, DocumentationItem>> { it.first }.thenBy(documentationOrder) { it.second })
+        .map { it.second }
+}
+
+// Read document labels uniformly for all types, including types not listed explicitly in the PDM mapping.
+private fun PdmNode.documentationLabel(): Pair<String?, String>? {
+    val designation = attributes[AttributeKey.Designation].textOrNull()
+    val name = attributes[AttributeKey.Name].textOrNull() ?: designation ?: return null
+    return designation to name
+}
 
 // Natural order of designations: a run of digits compares as a number ("-2" < "-10"), the rest of the text compares
 // ignoring case. Texts equal in this order compare as 0 (the caller's stable sort keeps their order).
@@ -279,6 +301,10 @@ private fun List<CompositionUsage>.sortedByUsagePosition(): List<CompositionUsag
 
 internal fun PdmNode.toDocumentationItem(): DocumentationItem {
     val (designation, name) = designationAndName()
+    return documentationItem(designation, name)
+}
+
+private fun PdmNode.documentationItem(designation: String?, name: String): DocumentationItem {
     val format = formatCell(attributes[AttributeKey.Format].textOrNull())
     return DocumentationItem(designation = designation, name = name, format = format.column, notes = format.notes)
 }

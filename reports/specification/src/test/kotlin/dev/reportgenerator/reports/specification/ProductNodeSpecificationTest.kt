@@ -426,11 +426,10 @@ class ProductNodeSpecificationTest : ShouldSpec({
         )
     }
 
-    should("drop specification and detail drawings from the composition and from the documents") {
+    should("drop specification and detail drawings when linked through composition") {
         val data = root(
             composition(node(2, kind = PdmNodeKind.Specification)),
             composition(node(3, kind = PdmNodeKind.DetailDrawing)),
-            document(node(4, kind = PdmNodeKind.Specification)),
         ).toSpecificationData()
 
         data shouldBe SpecificationData("ИЗД.001", "Изделие")
@@ -622,10 +621,57 @@ class ProductNodeSpecificationTest : ShouldSpec({
         data.documentation shouldBe emptyList()
     }
 
-    should("drop documents that are not assembly drawings") {
-        val data = root(document(node(2, kind = PdmNodeKind.Part))).toSpecificationData()
+    should("include every direct document regardless of type without taking documents from the composition") {
+        val nestedDrawing = document(node(7, kind = PdmNodeKind.DetailDrawing))
+        val data = root(
+            document(node(2, kind = PdmNodeKind.Specification)),
+            document(node(3, kind = PdmNodeKind.DetailDrawing)),
+            document(node(4, kind = PdmNodeKind.Unmapped("Технические условия"))),
+            document(node(5, kind = PdmNodeKind.Part)),
+            composition(node(6, usages = listOf(nestedDrawing))),
+        ).toSpecificationData()
 
-        data.documentation shouldBe emptyList()
+        data.documentation.map { it.designation } shouldBe listOf("АБ.2", "АБ.3", "АБ.4", "АБ.5")
+    }
+
+    should("omit a document without both labels and use the designation when only the name is missing") {
+        val data = root(
+            document(node(2, kind = PdmNodeKind.AssemblyDrawing, designation = null, name = null)),
+            document(node(3, kind = PdmNodeKind.Specification, designation = AttributeValue.Empty, name = AttributeValue.Text(" "))),
+            document(node(4, kind = PdmNodeKind.DetailDrawing, name = null)),
+        ).toSpecificationData()
+
+        data.documentation shouldBe listOf(DocumentationItem("АБ.4", "АБ.4"))
+    }
+
+    should("order documents by code before designation, putting unknown, blank and missing codes together at the end") {
+        fun coded(id: Int, code: String?) = document(node(
+            id = id,
+            kind = PdmNodeKind.DetailDrawing,
+            designation = AttributeValue.Text("АБ.${id.toString().padStart(2, '0')}"),
+            extra = code?.let { mapOf<AttributeKey, AttributeValue>(AttributeKey.DocumentCode to AttributeValue.Text(it)) }.orEmpty(),
+        ))
+        val data = root(
+            coded(1, "Другое"), coded(2, " "), coded(3, null), coded(4, "КУ"), coded(5, "ИМ"),
+            coded(6, "И1"), coded(8, " И2 "), coded(7, "И"), coded(9, "ВП"), coded(10, "КРИ"),
+            coded(11, "ВД"), coded(12, "ВО"), coded(13, "МК"), coded(14, "ПФ"), coded(15, "КТП"),
+        ).toSpecificationData()
+
+        data.documentation.map { it.designation } shouldBe listOf(
+            "АБ.12", "АБ.11", "АБ.09", "АБ.13", "АБ.15", "АБ.10", "АБ.07", "АБ.08",
+            "АБ.06", "АБ.14", "АБ.05", "АБ.04", "АБ.01", "АБ.02", "АБ.03",
+        )
+    }
+
+    should("keep only assembly drawings in kit blocks and order them by designation regardless of code") {
+        val kit = node(2, kind = PdmNodeKind.Kit, usages = listOf(
+            document(node(5, kind = PdmNodeKind.AssemblyDrawing, extra = mapOf(AttributeKey.DocumentCode to AttributeValue.Text("СБ")))),
+            document(node(4, kind = PdmNodeKind.DetailDrawing, extra = mapOf(AttributeKey.DocumentCode to AttributeValue.Text("ЧД")))),
+            document(node(3, kind = PdmNodeKind.AssemblyDrawing, extra = mapOf(AttributeKey.DocumentCode to AttributeValue.Text("КУ")))),
+        ))
+
+        root(composition(kit)).toSpecificationData().kitBlocks.single().documentation.map { it.designation } shouldBe
+            listOf("АБ.3", "АБ.5")
     }
 
     should("sort documentation by designation and by name when there is no designation") {
