@@ -799,7 +799,7 @@ class ProductNodeSpecificationTest : ShouldSpec({
         data.materials.single().materialKind shouldBe null
     }
 
-    should("sort the standard products by category, product kind, standard designation and size") {
+    should("sort the standard products by product kind, category, standard designation and size") {
         fun standard(id: Int, name: String, standardDesignation: String, kind: String?, size: String?, position: Int) = composition(
             node(
                 id, kind = PdmNodeKind.Standard, designation = AttributeValue.Text(name),
@@ -821,7 +821,7 @@ class ProductNodeSpecificationTest : ShouldSpec({
         ).toSpecificationData()
 
         data.standards.map { it.name } shouldBe
-            listOf("Болт М6x20", "Болт М12x30", "Шайба 6", "Болт ГОСТ Р", "Болт DIN", "Без стандарта")
+            listOf("Болт М6x20", "Болт М12x30", "Болт ГОСТ Р", "Болт DIN", "Шайба 6", "Без стандарта")
     }
 
     should("sort the other products by the same rules as the standard ones") {

@@ -5,9 +5,9 @@ import java.math.BigDecimal
 // The order of the rows inside a section (the rules of the sheet, not the position from Loodsman: the position is only shown).
 // - assemblies and parts: by designation (items without one go after the others), then by name, in natural order;
 // - materials: by the ESKD material kind (12 fixed kinds, unknown or empty last), then by name, then by designation;
-// - standard and other products: by the category of the standard (ГОСТ, ГОСТ Р, ОСТ, ТУ, DIN) taken from the standard designation,
-//   inside a known category by the product kind (empty last), the standard designation, the size type and the name;
-//   items without a known category go after all of them, flat by name, then by designation.
+// - standard and other products: by the product kind (empty last), inside a kind by the category of the standard
+//   (ГОСТ, ГОСТ Р, ОСТ, ТУ, DIN) taken from the standard designation, then the standard designation, the size type and the name;
+//   items without a known category go after the known ones of their kind, flat by name, then by designation.
 // Documentation, kits and executions keep their own order (see ProductNodeSpecification). The sorts are stable.
 internal object SpecificationOrder {
     private val names = NaturalStringOrder(decimals = false)
@@ -37,17 +37,22 @@ internal object SpecificationOrder {
     private val materials: Comparator<MaterialItem> =
         compareBy<MaterialItem> { materialKindIndex(it.materialKind) }.andThen(byName).andThen(byDesignation)
 
-    // A standard of a known category: product kind (empty last), standard designation, size type, name.
+    // A standard of a known category, inside one product kind: standard designation, size type, name.
     private val knownStandard: Comparator<CatalogItem> =
-        compareBy<CatalogItem, String?>(nullsLast<String>(names)) { it.productKind?.takeIf { s -> s.isNotBlank() } }
-            .andThen(compareBy<CatalogItem, String?>(nullsLast<String>(names)) { it.standardDesignation })
+        compareBy<CatalogItem, String?>(nullsLast<String>(names)) { it.standardDesignation }
             .andThen(compareBy<CatalogItem, String?>(nullsLast<String>(sizes)) { it.sizeType?.let(::normalizeSize) })
             .andThen(byName)
 
     // A standard without a recognized category: flat by name, then by designation.
     private val unknownStandard: Comparator<CatalogItem> = byName.andThen(byDesignation)
 
+    // The product kind (empty last) is the top key of the standard order; the standard category is inside a kind.
+    private val byProductKind: Comparator<CatalogItem> =
+        compareBy<CatalogItem, String?>(nullsLast<String>(names)) { it.productKind?.takeIf { s -> s.isNotBlank() } }
+
     private val standards: Comparator<CatalogItem> = Comparator { a, b ->
+        val byKind = byProductKind.compare(a, b)
+        if (byKind != 0) return@Comparator byKind
         val leftCategory = standardCategoryIndex(a.standardDesignation)
         val rightCategory = standardCategoryIndex(b.standardDesignation)
         val byCategory = leftCategory.compareTo(rightCategory)

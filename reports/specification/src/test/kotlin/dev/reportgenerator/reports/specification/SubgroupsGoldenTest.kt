@@ -25,7 +25,7 @@ class SubgroupsGoldenTest {
     private fun standard(name: String, standardDesignation: String?, productKind: String?, sizeType: String? = null) =
         StandardItem(name = name, quantity = 4.0, standardDesignation = standardDesignation, productKind = productKind, sizeType = sizeType)
 
-    // The data is already built, so the items are given in the order of the sheet (category, kind, standard, size).
+    // The data is already built, so the items are given in the order of the sheet (kind, category, standard, size).
     private fun data() = SpecificationData(
         documentDesignation = "AAA.00.000",
         documentName = "Тестовое изделие",
@@ -33,13 +33,13 @@ class SubgroupsGoldenTest {
         standards = listOf(
             standard("Болт М6x20", "ГОСТ 7798-70", "Болт", "М6 20"),
             standard("Болт М8x30", "ГОСТ 7798-70", "Болт", "М8 30"),
-            standard("Винт М4x10", "ГОСТ 1491-80", "Винт", "М4 10"),
-            standard("Гайка М6", "ГОСТ 5915-70", "Гайка", "М6"),
-            standard("Шайба 6", "ГОСТ 11371-78", "Шайба", "6"),
             standard("Болт М10x40", "ГОСТ Р 50-2010", "Болт", "М10 40"),
             standard("Болт М5x16", "DIN 933", "Болт", "М5 16"),
-            standard("Кольцо стопорное", "DIN 471", "Supporting ring", "20"),
+            standard("Винт М4x10", "ГОСТ 1491-80", "Винт", "М4 10"),
+            standard("Гайка М6", "ГОСТ 5915-70", "Гайка", "М6"),
             standard("Втулка", "СТО 123", "Втулка", "10"),
+            standard("Шайба 6", "ГОСТ 11371-78", "Шайба", "6"),
+            standard("Кольцо стопорное", "DIN 471", "Supporting ring", "20"),
             standard("Пломба", null, null),
         ),
         others = listOf(OtherItem(name = "Манжета 1", quantity = 4.0, standardDesignation = "ОСТ 38.01", productKind = "Манжета", sizeType = "20")),
@@ -70,12 +70,12 @@ class SubgroupsGoldenTest {
     }
 
     @Test
-    fun `sub-titles stand once per run of a kind, in the order of the standard categories`() {
+    fun `sub-titles stand once per kind, in the order of the product kinds`() {
         val texts = layOut(specification(data()), measurer, fonts::resolve).pages.flatMap { it.elements }
             .filterIsInstance<PositionedText>().map { it.text }
         val headings = texts.filter { it in setOf("Болты", "Винты", "Гайки", "Шайбы", "Манжеты") }
-        // ГОСТ: Болты, Винты, Гайки, Шайбы; ГОСТ Р: Болты; DIN: Болты (same kind right after - not repeated);
-        // Втулка (СТО) and Пломба have none; ОСТ in OTHER: Манжеты
-        assertEquals(listOf("Болты", "Винты", "Гайки", "Шайбы", "Болты", "Манжеты"), headings)
+        // One title per kind: Болты (ГОСТ, ГОСТ Р and DIN now in one block), Винты, Гайки, Шайбы;
+        // Втулка (СТО) and Пломба have none; Манжета (ОСТ) in OTHER: Манжеты
+        assertEquals(listOf("Болты", "Винты", "Гайки", "Шайбы", "Манжеты"), headings)
     }
 }

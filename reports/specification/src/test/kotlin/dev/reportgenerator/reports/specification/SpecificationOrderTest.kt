@@ -193,11 +193,19 @@ class SpecificationOrderTest : ShouldSpec({
             listOf(din, tu, ost, gostR, gost).sortedStandards() shouldBe listOf(gost, gostR, ost, tu, din)
         }
 
-        should("check GOST R before GOST so category wins over product kind") {
+        should("order product kinds before the standard category") {
             val gostR = standard("Болт", "ГОСТ Р 50", productKind = "А")
             val gost = standard("Болт", "ГОСТ 1", productKind = "Я")
 
-            listOf(gostR, gost).sortedStandards() shouldBe listOf(gost, gostR)
+            listOf(gostR, gost).sortedStandards() shouldBe listOf(gostR, gost)
+        }
+
+        should("group one product kind together across categories") {
+            val gost = standard("Болт", "ГОСТ 1", productKind = "Болт")
+            val din = standard("Болт", "DIN 933", productKind = "Болт")
+            val screw = standard("Винт", "ГОСТ 2", productKind = "Винт")
+
+            listOf(screw, din, gost).sortedStandards() shouldBe listOf(gost, din, screw)
         }
 
         should("require non-letter after the category prefix") {
@@ -207,7 +215,7 @@ class SpecificationOrderTest : ShouldSpec({
             listOf(withPrefixLetter, gost).sortedStandards() shouldBe listOf(gost, withPrefixLetter)
         }
 
-        should("place standards with unknown category flat by name, then designation, after known categories") {
+        should("place standards with unknown category flat by name, then designation, after the known ones of the same kind") {
             val withoutStandard = standard("Яблоко", null, designation = "ИЗД.2")
             val unknownBeta = standard("Болт", "ISO 4017", designation = "ИЗД.5")
             val unknownAlpha = standard("Болт", "ISO 4017", designation = "ИЗД.1")
@@ -217,7 +225,15 @@ class SpecificationOrderTest : ShouldSpec({
                 listOf(known, unknownAlpha, unknownBeta, withoutStandard)
         }
 
-        should("order product kinds alphabetically with cyrillic first and empty kinds last in category") {
+        should("place items with unknown category after the known ones of the same kind, before the next kind") {
+            val gost = standard("Болт", "ГОСТ 1", productKind = "Болт")
+            val iso = standard("Болт", "ISO 4017", productKind = "Болт")
+            val screw = standard("Винт", "ГОСТ 2", productKind = "Винт")
+
+            listOf(iso, screw, gost).sortedStandards() shouldBe listOf(gost, iso, screw)
+        }
+
+        should("order product kinds alphabetically with cyrillic first and empty kinds last") {
             val shayba = standard("Ш", "ГОСТ 1", productKind = "Шайба")
             val bolt = standard("Б", "ГОСТ 2", productKind = "Болт")
             val empty = standard("А", "ГОСТ 3", productKind = null)
