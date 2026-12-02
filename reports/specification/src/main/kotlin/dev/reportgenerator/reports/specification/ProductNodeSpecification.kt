@@ -54,14 +54,17 @@ internal fun PdmNode.documentNames(): Pair<String, String> {
     return documentDesignation to documentName
 }
 
+// Shared row builders preserve the group report's quantity and note rules.
+internal enum class SpecificationForm { Single, Group }
+
 fun PdmNode.toSpecificationData(): SpecificationData {
     val (documentDesignation, documentName) = documentNames()
     val executions = listOf(this) + usages.filterIsInstance<VariantUsage>().map { it.target }
     val keysOf = executions.map { it.specificationKeys() }
     val common = keysOf.reduce { acc, keys -> acc intersect keys }
     val isCommon: (ItemKey) -> Boolean = { it in common }
-    // The replacement notes of an execution's items (permissible groups only), computed once per execution.
-    val replacementsOf = executions.map { ReplacementNotes.of(it) }
+    // The replacement notes of an execution's items, computed once per execution.
+    val replacementsOf = executions.map { ReplacementNotes.of(it, SpecificationForm.Single) }
 
     val main = sectionsOf(replacementsOf.first()) { isCommon(it) }
     val designations = executions.map { it.designationLabel() }
@@ -125,18 +128,19 @@ private fun PdmNode.sectionsOf(
 ): Sections {
     // A kit or a document set with the purpose is a note, not an item: it is left out of every section.
     val composition = usages.filterIsInstance<CompositionUsage>().filter { it.isShown(documentSets) && keep(it.itemKey()) }
+    val form = SpecificationForm.Single
     return Sections(
         documentation = specificationDocuments().filter { keep(it.key) }.toDocumentationItems(),
-        assemblies = composition.ofKind(PdmNodeKind.Assembly).map { it.toAssemblyItem(replacements) }.sortedByDesignationAndName(),
-        parts = composition.ofKind(PdmNodeKind.Part).map { it.toPartItem(replacements) }.sortedByDesignationAndName(),
-        standards = composition.ofKind(PdmNodeKind.Standard).map { it.toStandardItem(replacements) }.sortedByStandard(),
-        others = composition.ofKind(PdmNodeKind.Other).map { it.toOtherItem(replacements) }.sortedByStandard(),
+        assemblies = composition.ofKind(PdmNodeKind.Assembly).map { it.toAssemblyItem(replacements, form) }.sortedByDesignationAndName(),
+        parts = composition.ofKind(PdmNodeKind.Part).map { it.toPartItem(replacements, form) }.sortedByDesignationAndName(),
+        standards = composition.ofKind(PdmNodeKind.Standard).map { it.toStandardItem(replacements, form) }.sortedByStandard(),
+        others = composition.ofKind(PdmNodeKind.Other).map { it.toOtherItem(replacements, form) }.sortedByStandard(),
         materials = composition.filter { it.target.kind in materialKinds }
-            .map { it.toMaterialItem(replacements) }.sortedByMaterialKind(),
+            .map { it.toMaterialItem(replacements, form) }.sortedByMaterialKind(),
         kits = (composition.ofKind(PdmNodeKind.Kit).filter { it.target.hasSpecification() }
-            .map { it.toKitItem(replacements) } +
+            .map { it.toKitItem(replacements, form) } +
             composition.ofKind(PdmNodeKind.DocumentSet).mapNotNull { usage ->
-                usage.target.operationalDocumentsList()?.let { usage.toDocumentSetItem(it) }
+                usage.target.operationalDocumentsList()?.let { usage.toDocumentSetItem(it, replacements, form) }
             }).sortedByPosition(),
         kitBlocks = composition.ofKind(PdmNodeKind.Kit).filterNot { it.target.hasSpecification() }
             .sortedByUsagePosition().map { it.toKitBlock() }.filterNot { it.isEmpty() },
@@ -177,18 +181,22 @@ internal fun PdmNode.operationalDocumentsList(): PdmNode? = usages.filterIsInsta
     .firstOrNull { it.target.kind == PdmNodeKind.OperationalDocumentsList }?.target
 
 // A document set with its operational documents list: a row of the kits section. The designation and the name are the
-// attributes of the list, the format is its format; the quantity is the quantity of the composition link (the lower bound
-// of a range, as the other items). The row has no position, zone or notes.
-internal fun CompositionUsage.toDocumentSetItem(list: PdmNode): KitItem {
+// attributes of the list, the format is its format. The row has no position or zone.
+internal fun CompositionUsage.toDocumentSetItem(
+    list: PdmNode,
+    replacements: Map<Int, ReplacementNote>,
+    form: SpecificationForm,
+): KitItem {
     val (designation, name) = list.designationAndName()
+    val fields = if (form == SpecificationForm.Single) fields(replacements, form, documentSet = true) else null
     return KitItem(
         position = null,
         designation = designation,
         name = name,
-        quantity = quantityOf(),
+        quantity = if (fields != null) fields.quantity else quantityOf(),
         zone = null,
         format = list.attributes[AttributeKey.Format].textOrNull(),
-        notes = emptyList(),
+        notes = fields?.notes(listOfNotNull(fields.maxQuantityNote)).orEmpty(),
     )
 }
 
@@ -322,11 +330,7 @@ private fun PdmNode.documentationItem(designation: String?, name: String): Docum
     return DocumentationItem(designation = designation, name = name, format = format.column, notes = format.notes)
 }
 
-// Values every composition item reads. The unit is read for all sections, but only materials show it (in the notes).
-// The quantity is the exact one or the lower bound of a range; the upper bound of a range is the note `maxQuantityNote`.
-// A non-basic item of a permissible replacement group has no quantity in the column (null); its count is the first note
-// (`countNote`, the lower bound of the quantity), the replacement texts are the last notes. The application method of a
-// production member is the note after the notes of the item and before the replacement texts.
+// Quantity and notes for a composition item. Only materials show the unit.
 private class CompositionFields(
     val position: Int?,
     val quantity: Double?,
@@ -336,8 +340,8 @@ private class CompositionFields(
     val applicationMethod: String?,
     val replacementTexts: List<String>,
 ) {
-    // The notes in the order of the sheet: the count of a non-basic item, the notes of the item, the application method,
-    // the replacement texts. The replacement text of a basic item starts with a capital letter only when it is the first note of the item.
+    // The notes in sheet order: the count moved to the notes, the notes of the item, the application method, then the
+    // replacement texts. The basic replacement text starts with a capital only if it is the first note.
     fun notes(base: List<String>): List<String> {
         val head = listOfNotNull(countNote)
         val texts = if (head.isEmpty() && base.isEmpty() && applicationMethod == null) capitalizedFirst(replacementTexts) else replacementTexts
@@ -351,24 +355,37 @@ private class CompositionFields(
     }
 }
 
-private fun CompositionUsage.fields(replacements: Map<Int, ReplacementNote>, material: Boolean = false): CompositionFields {
+private fun CompositionUsage.fields(
+    replacements: Map<Int, ReplacementNote>,
+    form: SpecificationForm,
+    material: Boolean = false,
+    documentSet: Boolean = false,
+): CompositionFields {
     val replacement = linkId?.let { replacements[it] }
-    val nonBasic = replacement?.isNonBasic == true
-    val minQuantity = quantityOf()
-    val unit = unitOf()
+    val range = quantity as? Quantity.Range
+    val countInNotes = when (form) {
+        SpecificationForm.Single -> range == null && replacement?.texts?.isNotEmpty() == true
+        SpecificationForm.Group -> replacement?.isNonBasic == true
+    }
+    val amount = if (form == SpecificationForm.Single && range != null) range.max else quantityOf()
+    val unit = if (documentSet) null else unitOf()
+    val rangeNote = range?.let {
+        if (form == SpecificationForm.Single) MAX_QUANTITY_NOTE
+        else "$MAX_QUANTITY_NOTE ${formatQuantity(it.max, material)}"
+    }
     return CompositionFields(
-        position = positionOf(),
-        quantity = minQuantity.takeUnless { nonBasic },
-        countNote = if (nonBasic) countNoteOf(minQuantity, unit, material) else null,
+        position = if (documentSet) null else positionOf(),
+        quantity = amount.takeUnless { countInNotes },
+        countNote = if (countInNotes) countNoteOf(amount, unit, material) else null,
         unit = unit,
-        maxQuantityNote = maxQuantityNoteOf(material),
-        applicationMethod = replacement?.applicationMethod,
+        maxQuantityNote = rangeNote,
+        applicationMethod = if (documentSet) null else replacement?.applicationMethod,
         replacementTexts = replacement?.texts.orEmpty(),
     )
 }
 
-internal fun CompositionUsage.toAssemblyItem(replacements: Map<Int, ReplacementNote>): AssemblyItem {
-    val fields = fields(replacements)
+internal fun CompositionUsage.toAssemblyItem(replacements: Map<Int, ReplacementNote>, form: SpecificationForm): AssemblyItem {
+    val fields = fields(replacements, form)
     val (designation, name) = target.designationAndName()
     val format = formatCell(target.formatOf(PdmNodeKind.Specification))
     val zone = zoneCell(zoneOf())
@@ -384,8 +401,8 @@ internal fun CompositionUsage.toAssemblyItem(replacements: Map<Int, ReplacementN
 }
 
 // A kit with a specification: the same cells as an assembly unit; its format is the format of its specification.
-internal fun CompositionUsage.toKitItem(replacements: Map<Int, ReplacementNote>): KitItem {
-    val fields = fields(replacements)
+internal fun CompositionUsage.toKitItem(replacements: Map<Int, ReplacementNote>, form: SpecificationForm): KitItem {
+    val fields = fields(replacements, form)
     val (designation, name) = target.designationAndName()
     val format = formatCell(target.formatOf(PdmNodeKind.Specification))
     val zone = zoneCell(zoneOf())
@@ -405,7 +422,7 @@ internal fun CompositionUsage.toKitItem(replacements: Map<Int, ReplacementNote>)
 private fun CompositionUsage.toKitBlock(): KitBlock {
     val kit = target
     val (_, name) = kit.designationAndName()
-    val sections = kit.sectionsOf(ReplacementNotes.of(kit), documentSets = false) { true }
+    val sections = kit.sectionsOf(ReplacementNotes.of(kit, SpecificationForm.Single), documentSets = false) { true }
     return KitBlock(
         label = name,
         documentation = sections.documentation,
@@ -417,8 +434,8 @@ private fun CompositionUsage.toKitBlock(): KitBlock {
     )
 }
 
-internal fun CompositionUsage.toPartItem(replacements: Map<Int, ReplacementNote>): PartItem {
-    val fields = fields(replacements)
+internal fun CompositionUsage.toPartItem(replacements: Map<Int, ReplacementNote>, form: SpecificationForm): PartItem {
+    val fields = fields(replacements, form)
     val (designation, name) = target.designationAndName()
     val format = formatCell(target.formatOf(PdmNodeKind.DetailDrawing))
     val zone = zoneCell(zoneOf())
@@ -433,8 +450,8 @@ internal fun CompositionUsage.toPartItem(replacements: Map<Int, ReplacementNote>
     )
 }
 
-internal fun CompositionUsage.toStandardItem(replacements: Map<Int, ReplacementNote>): StandardItem {
-    val fields = fields(replacements)
+internal fun CompositionUsage.toStandardItem(replacements: Map<Int, ReplacementNote>, form: SpecificationForm): StandardItem {
+    val fields = fields(replacements, form)
     val (designation, name) = target.standardDesignationAndName()
     val zone = zoneCell(zoneOf())
     return StandardItem(
@@ -450,8 +467,8 @@ internal fun CompositionUsage.toStandardItem(replacements: Map<Int, ReplacementN
     )
 }
 
-internal fun CompositionUsage.toOtherItem(replacements: Map<Int, ReplacementNote>): OtherItem {
-    val fields = fields(replacements)
+internal fun CompositionUsage.toOtherItem(replacements: Map<Int, ReplacementNote>, form: SpecificationForm): OtherItem {
+    val fields = fields(replacements, form)
     val (designation, name) = target.standardDesignationAndName()
     val zone = zoneCell(zoneOf())
     return OtherItem(
@@ -470,11 +487,11 @@ internal fun CompositionUsage.toOtherItem(replacements: Map<Int, ReplacementNote
 // Kinds of the materials section: a material itself, or a material form whose material is read from its usages.
 internal val materialKinds = setOf(PdmNodeKind.Material, PdmNodeKind.MaterialForm)
 
-// The unit of a material is the first note, the note of the composition link follows it. A non-basic material shows its
-// count with the unit instead ("2,5 кг" is the first note, the unit is not repeated). A material form takes its
-// name and designation from its material, the position, quantity, unit and note come from the composition link.
-internal fun CompositionUsage.toMaterialItem(replacements: Map<Int, ReplacementNote>): MaterialItem {
-    val fields = fields(replacements, material = true)
+// The unit of a material is its first note. If the quantity moves to the notes, the count includes the unit ("2,5 кг")
+// and the unit is not repeated. A material form takes its name and designation from its material; the other values
+// come from the composition link.
+internal fun CompositionUsage.toMaterialItem(replacements: Map<Int, ReplacementNote>, form: SpecificationForm): MaterialItem {
+    val fields = fields(replacements, form, material = true)
     val (designation, name) = target.materialNode().designationAndName()
     val zone = zoneCell(zoneOf())
     return MaterialItem(
@@ -546,15 +563,9 @@ internal fun CompositionUsage.quantityOf(): Double = when (val value = quantity)
     is Quantity.NotLoaded -> throw SpecificationDataException("Node ${target.id.asInt()}: quantity is not loaded")
 }
 
-// The upper bound of a quantity range is the note "Наиб. кол. <max>"; an exact quantity has none.
-private fun CompositionUsage.maxQuantityNoteOf(material: Boolean): String? {
-    val range = quantity as? Quantity.Range ?: return null
-    return "$MAX_QUANTITY_NOTE ${formatQuantity(range.max, material)}"
-}
-
 private const val MAX_QUANTITY_NOTE = "Наиб. кол."
 
-// The count of a non-basic item: the quantity (its lower bound) and the unit of a material, or the piece unit.
+// A count in the notes includes the unit of a material, or the piece unit.
 private fun countNoteOf(quantity: Double, unit: String?, material: Boolean): String {
     val suffix = if (material) unit ?: PIECE_UNIT else PIECE_UNIT
     return "${formatQuantity(quantity, material)} $suffix"

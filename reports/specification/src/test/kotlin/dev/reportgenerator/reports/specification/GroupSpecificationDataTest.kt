@@ -9,6 +9,9 @@ import dev.reportgenerator.domain.PdmNode
 import dev.reportgenerator.domain.PdmNodeId
 import dev.reportgenerator.domain.PdmNodeKind
 import dev.reportgenerator.domain.Quantity
+import dev.reportgenerator.domain.ReplacementGroup
+import dev.reportgenerator.domain.ReplacementType
+import dev.reportgenerator.domain.ReplacementVariant
 import dev.reportgenerator.domain.Usage
 import dev.reportgenerator.domain.VariantUsage
 import io.kotest.core.spec.style.ShouldSpec
@@ -83,6 +86,28 @@ class GroupSpecificationDataTest : ShouldSpec({
         val data = root(link(a, Quantity.Range(1.0, 5.0))).toGroupSpecificationData()
 
         rowOf(data, a).values shouldBe listOf("1")
+    }
+
+    should("keep quantities and legacy notes for permissible replacements") {
+        val basic = part("АБ.01")
+        val replacement = part("АБ.02")
+        val data = root(
+            link(basic, Quantity.Exact(4.0)).copy(position = Field.Value(5), linkId = 101),
+            link(replacement, Quantity.Range(2.0, 5.0)).copy(position = Field.Value(7), linkId = 102),
+        ).copy(replacements = listOf(
+            ReplacementGroup(
+                id = 1, name = null, type = ReplacementType.Permissible, inCurrentConfiguration = true,
+                variants = listOf(
+                    ReplacementVariant(11, null, true, listOf(101), true),
+                    ReplacementVariant(12, null, false, listOf(102), true),
+                ),
+            ),
+        )).toGroupSpecificationData()
+
+        rowOf(data, basic).values shouldBe listOf("4")
+        rowOf(data, basic).item.notes shouldBe listOf("Допуск. замена на поз. 7")
+        rowOf(data, replacement).values shouldBe listOf("2")
+        rowOf(data, replacement).item.notes shouldBe listOf("2 шт.", "Наиб. кол. 5", "примен. взамен поз. 5")
     }
 
     should("show the mark х in every column for a documentation row") {

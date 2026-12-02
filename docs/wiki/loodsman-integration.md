@@ -281,8 +281,9 @@ LinkedObjectDto(idLink → linkId, idChild → versionId, idType → linkTypeId,
 - `min == max` → `Quantity.Exact`;
 - иначе `Quantity.Range`.
 
-В спецификации `Exact` даёт число, `Range` — минимум в колонке «Кол.» и примечание `Наиб. кол. <max>` (правила — в
-[specification-table-format.md](specification-table-format.md)), `Missing` — `SpecificationDataException`. У документации количества нет: в разделе документации поля количества нет, ячейка пустая.
+В обычной спецификации `Exact` выводится в «Кол.» или, для членов допускаемой замены, в «Примечание»; `Range` даёт
+максимум в «Кол.» и примечание `Наиб. кол.` без числа (см. [правила вывода](specification-table-format.md)).
+`Missing` — `SpecificationDataException`. У документации ячейка количества всегда пустая.
 
 **(а2) Позиция.** Источник — атрибут связи «Позиция» по правилу `link.attributes.position`. Правило есть, а значения
 нет — `Field.Missing` → позиция пустая. Значение в `Field.NotLoaded` в пайплайне не попадает (отсутствие правила или

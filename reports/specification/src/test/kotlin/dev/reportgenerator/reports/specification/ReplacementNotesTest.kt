@@ -92,13 +92,26 @@ class ReplacementNotesTest : ShouldSpec({
         )
     }
 
+    should("omit the prefix when different links replace the basic member with the same object") {
+        val replacement = at(2, 7)
+        val repeated = at(3, 8).copy(target = replacement.target)
+        val root = rootOf(
+            usages = listOf(at(1, 5), replacement, repeated),
+            groups = listOf(group(1, listOf(1), listOf(2), listOf(3))),
+        )
+
+        val notes = ReplacementNotes.of(root)
+        notes.getValue(2).texts shouldBe listOf("взамен поз. 5")
+        notes.getValue(3).texts shouldBe listOf("взамен поз. 5")
+    }
+
     should("list every basic position of the replaced variant") {
         val root = rootOf(
             usages = listOf(at(1, 5), at(2, 6), at(3, 7)),
             groups = listOf(group(1, listOf(1, 2), listOf(3))),
         )
 
-        ReplacementNotes.of(root)[3] shouldBe ReplacementNote(isNonBasic = true, texts = listOf("примен. взамен поз. 5, 6"))
+        ReplacementNotes.of(root)[3] shouldBe ReplacementNote(isNonBasic = true, texts = listOf("взамен поз. 5, 6"))
     }
 
     should("join the replacement texts of two groups for a non-basic member with или") {
@@ -122,7 +135,10 @@ class ReplacementNotesTest : ShouldSpec({
             groups = listOf(group(1, listOf(1), listOf(2)), group(2, listOf(1), listOf(5))),
         )
 
-        ReplacementNotes.of(root)[1] shouldBe ReplacementNote(isNonBasic = false, texts = listOf("допуск. замена на поз. 7 или поз. 9"))
+        val notes = ReplacementNotes.of(root)
+        notes.getValue(1) shouldBe ReplacementNote(isNonBasic = false, texts = listOf("допуск. замена на поз. 7 или поз. 9"))
+        notes.getValue(2).texts shouldBe listOf("примен. взамен поз. 5")
+        notes.getValue(5).texts shouldBe listOf("примен. взамен поз. 5")
     }
 
     should("give a member both texts when it is basic in one group and non-basic in another") {
@@ -132,8 +148,8 @@ class ReplacementNotesTest : ShouldSpec({
         )
 
         ReplacementNotes.of(root) shouldBe mapOf(
-            1 to ReplacementNote(isNonBasic = true, texts = listOf("допуск. замена на поз. 7", "примен. взамен поз. 8")),
-            2 to ReplacementNote(isNonBasic = true, texts = listOf("примен. взамен поз. 5")),
+            1 to ReplacementNote(isNonBasic = true, texts = listOf("допуск. замена на поз. 7", "взамен поз. 8")),
+            2 to ReplacementNote(isNonBasic = true, texts = listOf("взамен поз. 5")),
             3 to ReplacementNote(isNonBasic = false, texts = listOf("допуск. замена на поз. 5")),
         )
     }
@@ -204,7 +220,7 @@ class ReplacementNotesTest : ShouldSpec({
 
         ReplacementNotes.of(root) shouldBe mapOf(
             1 to ReplacementNote(isNonBasic = false, texts = listOf("допуск. замена на поз. 7")),
-            3 to ReplacementNote(isNonBasic = true, texts = listOf("примен. взамен поз. 5")),
+            3 to ReplacementNote(isNonBasic = true, texts = listOf("взамен поз. 5")),
         )
     }
 
@@ -234,7 +250,7 @@ class ReplacementNotesTest : ShouldSpec({
 
         ReplacementNotes.of(root) shouldBe mapOf(
             1 to ReplacementNote(isNonBasic = false, texts = listOf("допуск. замена на поз. 7")),
-            2 to ReplacementNote(isNonBasic = true, texts = listOf("примен. взамен поз. 5")),
+            2 to ReplacementNote(isNonBasic = true, texts = listOf("взамен поз. 5")),
         )
     }
 
@@ -324,7 +340,7 @@ class ReplacementNotesTest : ShouldSpec({
 
         ReplacementNotes.of(root) shouldBe mapOf(
             1 to ReplacementNote(isNonBasic = false, texts = listOf("допуск. замена на поз. 7"), applicationMethod = "Окраска"),
-            2 to ReplacementNote(isNonBasic = true, texts = listOf("примен. взамен поз. 5")),
+            2 to ReplacementNote(isNonBasic = true, texts = listOf("взамен поз. 5")),
         )
     }
 })

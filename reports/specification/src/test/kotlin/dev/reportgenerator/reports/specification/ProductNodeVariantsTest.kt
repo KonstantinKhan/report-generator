@@ -360,7 +360,8 @@ class ProductNodeVariantsTest : ShouldSpec({
         val data = root.toSpecificationData()
 
         data.kits shouldBe emptyList()
-        data.variants.map { it.kits.map { kit -> kit.quantity } } shouldBe listOf(listOf(1.0), listOf(1.0))
+        data.variants.map { it.kits.single().quantity } shouldBe listOf(2.0, 3.0)
+        data.variants.map { it.kits.single().notes } shouldBe listOf(listOf("Наиб. кол."), listOf("Наиб. кол."))
     }
 
     should("put a document set with the same range in every execution into the main part") {
@@ -371,7 +372,8 @@ class ProductNodeVariantsTest : ShouldSpec({
 
         val data = root.toSpecificationData()
 
-        data.kits.map { it.quantity } shouldBe listOf(1.0)
+        data.kits.single().quantity shouldBe 2.0
+        data.kits.single().notes shouldBe listOf("Наиб. кол.")
         data.variants.shouldBeEmpty()
     }
 

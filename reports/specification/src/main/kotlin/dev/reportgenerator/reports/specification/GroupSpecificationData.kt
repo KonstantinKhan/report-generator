@@ -46,8 +46,9 @@ fun PdmNode.toGroupSpecificationData(): GroupSpecificationData {
         compareBy<Int> { it != 0 }.thenComparator { a, b -> NaturalOrder.compare(designations[a], designations[b]) }
     ).map { executions[it] }
     // The replacement notes of every execution, keyed by the link id (the links of different executions have other ids).
+    val form = SpecificationForm.Group
     val replacements = columns.fold(mutableMapOf<Int, ReplacementNote>()) { acc, execution ->
-        acc.putAll(ReplacementNotes.of(execution))
+        acc.putAll(ReplacementNotes.of(execution, form))
         acc
     }
 
@@ -72,22 +73,22 @@ fun PdmNode.toGroupSpecificationData(): GroupSpecificationData {
     fun ofKind(kind: PdmNodeKind) = compositionUsages.entries.filter { it.value.target.kind == kind }
 
     val documentation = documents.values.toDocumentationItems()
-    val assemblies = ofKind(PdmNodeKind.Assembly).map { (key, usage) -> usage.toAssemblyItem(replacements).keyed(key) }
+    val assemblies = ofKind(PdmNodeKind.Assembly).map { (key, usage) -> usage.toAssemblyItem(replacements, form).keyed(key) }
         .sortedByDesignationAndName()
-    val parts = ofKind(PdmNodeKind.Part).map { (key, usage) -> usage.toPartItem(replacements).keyed(key) }
+    val parts = ofKind(PdmNodeKind.Part).map { (key, usage) -> usage.toPartItem(replacements, form).keyed(key) }
         .sortedByDesignationAndName()
-    val standards = ofKind(PdmNodeKind.Standard).map { (key, usage) -> usage.toStandardItem(replacements).keyed(key) }
+    val standards = ofKind(PdmNodeKind.Standard).map { (key, usage) -> usage.toStandardItem(replacements, form).keyed(key) }
         .sortedByStandard()
-    val others = ofKind(PdmNodeKind.Other).map { (key, usage) -> usage.toOtherItem(replacements).keyed(key) }
+    val others = ofKind(PdmNodeKind.Other).map { (key, usage) -> usage.toOtherItem(replacements, form).keyed(key) }
         .sortedByStandard()
     val materials = compositionUsages.entries.filter { it.value.target.kind in materialKinds }
-        .map { (key, usage) -> usage.toMaterialItem(replacements).keyed(key) }
+        .map { (key, usage) -> usage.toMaterialItem(replacements, form).keyed(key) }
         .sortedByMaterialKind()
     val kits = (
         ofKind(PdmNodeKind.Kit).filter { it.value.target.hasSpecification() }
-            .map { (key, usage) -> usage.toKitItem(replacements).keyed(key) } +
+            .map { (key, usage) -> usage.toKitItem(replacements, form).keyed(key) } +
             ofKind(PdmNodeKind.DocumentSet).mapNotNull { (key, usage) ->
-                usage.target.operationalDocumentsList()?.let { usage.toDocumentSetItem(it).keyed(key) }
+                usage.target.operationalDocumentsList()?.let { usage.toDocumentSetItem(it, replacements, form).keyed(key) }
             }
         ).sortedByPosition()
 

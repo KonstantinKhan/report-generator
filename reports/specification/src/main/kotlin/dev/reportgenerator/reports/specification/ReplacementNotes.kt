@@ -3,6 +3,7 @@ package dev.reportgenerator.reports.specification
 import dev.reportgenerator.domain.CompositionUsage
 import dev.reportgenerator.domain.LinkAttributeKey
 import dev.reportgenerator.domain.PdmNode
+import dev.reportgenerator.domain.PdmNodeId
 import dev.reportgenerator.domain.ReplacementGroup
 import dev.reportgenerator.domain.ReplacementType
 
@@ -12,10 +13,10 @@ import dev.reportgenerator.domain.ReplacementType
 // by linkId, its position comes from that usage. A member that is not a composition of the root is ignored;
 // a permissible group left without a basic member or without a non-basic member is skipped (its members stay ordinary rows).
 //
-// Result: linkId -> note. `isNonBasic` = the member is in a non-basic variant of a permissible group (its quantity is not
-// shown). `texts` = the replacement texts of the member: first the basic text ("допуск. замена на ..." of the groups where
-// the member is basic), then the non-basic text ("примен. ..." of the groups where the member is non-basic). The text of
-// the basic member starts with a lowercase letter here, the item builder capitalizes it when it is the first note.
+// Result: linkId -> note. `isNonBasic` = the member is in a non-basic variant of a permissible group.
+// `texts` = the replacement texts of the member: first the basic text ("допуск. замена на ..."), then the non-basic
+// text ("взамен поз. ...", with an optional "примен." prefix). The basic text starts lowercase; the item builder
+// capitalizes it when it is the first note.
 // `applicationMethod` = the value of the application method attribute of a production member; null when it is blank.
 internal data class ReplacementNote(
     val isNonBasic: Boolean,
@@ -29,7 +30,9 @@ internal object ReplacementNotes {
     private const val NON_BASIC_PREFIX = "примен. "
     private const val OR_SEPARATOR = " или "
 
-    fun of(root: PdmNode): Map<Int, ReplacementNote> {
+    private data class ReplacementFragment(val text: String, val basicLinkIds: List<Int>)
+
+    fun of(root: PdmNode, form: SpecificationForm = SpecificationForm.Single): Map<Int, ReplacementNote> {
         val compositionByLinkId = root.usages.filterIsInstance<CompositionUsage>()
             .mapNotNull { usage -> usage.linkId?.let { it to usage } }
             .toMap()
@@ -48,8 +51,9 @@ internal object ReplacementNotes {
         // basic member -> the fragments of the non-basic variants of every group where it is basic
         val fragmentsOfBasic = linkedMapOf<Int, MutableList<String>>()
         // non-basic member -> the "с поз. ... взамен поз. ..." part of every group where it is non-basic
-        val replacedBy = linkedMapOf<Int, MutableList<String>>()
-        val nonBasic = mutableSetOf<Int>()
+        val replacedBy = linkedMapOf<Int, MutableList<ReplacementFragment>>()
+        // Across all eligible groups, count distinct replacement objects for each basic composition link.
+        val alternativesOf = mutableMapOf<Int, MutableSet<PdmNodeId>>()
 
         for (group in root.replacements) {
             if (group.type != ReplacementType.Permissible) continue
@@ -69,17 +73,23 @@ internal object ReplacementNotes {
             val otherPositions = otherLinkIds.map { group.positionsOf(it, compositionByLinkId) }
 
             val groupFragments = otherPositions.map { fragmentOf(it) }
+            val basicTargets = basicLinkIds.mapTo(mutableSetOf()) { compositionByLinkId.getValue(it).target.id }
+            val alternatives = otherLinkIds.asSequence().flatten()
+                .map { compositionByLinkId.getValue(it).target.id }
+                .filterNot { it in basicTargets }
+                .toSet()
             for ((linkId, _) in basicPositions) {
                 fragmentsOfBasic.getOrPut(linkId) { mutableListOf() }.addAll(groupFragments)
+                alternativesOf.getOrPut(linkId) { mutableSetOf() }.addAll(alternatives)
             }
 
             val basicText = basicPositions.joinToString(", ") { (_, position) -> position.toString() }
             for (variant in otherPositions) {
                 for ((linkId, _) in variant) {
-                    nonBasic += linkId
                     val companions = variant.filter { it.first != linkId }
                     val companionsText = if (companions.isEmpty()) "" else "с поз. ${positionsText(companions)} "
-                    replacedBy.getOrPut(linkId) { mutableListOf() }.add("${companionsText}взамен поз. $basicText")
+                    replacedBy.getOrPut(linkId) { mutableListOf() }
+                        .add(ReplacementFragment("${companionsText}взамен поз. $basicText", basicLinkIds))
                 }
             }
         }
@@ -88,10 +98,16 @@ internal object ReplacementNotes {
         return linkIds.associateWith { linkId ->
             val texts = listOfNotNull(
                 fragmentsOfBasic[linkId]?.let { BASIC_PREFIX + it.joinToString(OR_SEPARATOR) },
-                replacedBy[linkId]?.let { NON_BASIC_PREFIX + it.joinToString(OR_SEPARATOR) },
+                replacedBy[linkId]?.let { fragments ->
+                    val hasMultipleAlternatives = fragments.any { fragment ->
+                        fragment.basicLinkIds.any { alternativesOf.getValue(it).size > 1 }
+                    }
+                    val prefix = if (form == SpecificationForm.Group || hasMultipleAlternatives) NON_BASIC_PREFIX else ""
+                    fragments.joinToString(OR_SEPARATOR, prefix = prefix) { it.text }
+                },
             )
             ReplacementNote(
-                isNonBasic = linkId in nonBasic,
+                isNonBasic = linkId in replacedBy,
                 texts = texts,
                 applicationMethod = applicationMethods[linkId],
             )

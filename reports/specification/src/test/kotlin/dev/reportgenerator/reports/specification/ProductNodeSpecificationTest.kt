@@ -17,6 +17,8 @@ import dev.reportgenerator.domain.ReplacementType
 import dev.reportgenerator.domain.ReplacementVariant
 import dev.reportgenerator.domain.Usage
 import dev.reportgenerator.domain.UnmappedUsage
+import dev.reportgenerator.ir.IrGroup
+import dev.reportgenerator.ir.IrTable
 import io.kotest.assertions.throwables.shouldThrow
 import io.kotest.core.spec.style.ShouldSpec
 import io.kotest.matchers.shouldBe
@@ -219,7 +221,8 @@ class ProductNodeSpecificationTest : ShouldSpec({
         )
         val data = root(composition(kit, Quantity.Range(1.0, 3.0), note = AttributeValue.Text("Прим."))).toSpecificationData()
 
-        data.kits.single().notes shouldBe listOf("*)2хА0", "Наиб. кол. 3", "Прим.")
+        data.kits.single().quantity shouldBe 3.0
+        data.kits.single().notes shouldBe listOf("*)2хА0", "Наиб. кол.", "Прим.")
     }
 
     should("give a kit without the purpose and without a specification a block of its composition") {
@@ -229,6 +232,22 @@ class ProductNodeSpecificationTest : ShouldSpec({
         data.kits shouldBe emptyList()
         data.kitBlocks shouldBe listOf(
             KitBlock(label = "Имя 2", parts = listOf(PartItem(designation = "АБ.5", name = "Имя 5", quantity = 2.0))),
+        )
+    }
+
+    should("apply the single specification quantity rules inside kit blocks") {
+        val kit = node(
+            2, kind = PdmNodeKind.Kit, usages = listOf(
+                composition(node(5), Quantity.Exact(2.0), position = Field.Value(1), linkId = 11),
+                composition(node(6), Quantity.Range(1.0, 3.0), position = Field.Value(2), linkId = 12),
+            ),
+        ).copy(replacements = listOf(group(1, ReplacementType.Permissible, listOf(11), listOf(12))))
+
+        val parts = root(composition(kit)).toSpecificationData().kitBlocks.single().parts
+        parts.map { it.quantity } shouldBe listOf(null, 3.0)
+        parts.map { it.notes } shouldBe listOf(
+            listOf("2 шт.", "допуск. замена на поз. 2"),
+            listOf("Наиб. кол.", "взамен поз. 1"),
         )
     }
 
@@ -319,15 +338,15 @@ class ProductNodeSpecificationTest : ShouldSpec({
         data.kitNotes shouldBe emptyList()
     }
 
-    should("take the quantity of a document set from the composition link, a range gives its lower bound without a note") {
+    should("take the quantity of a document set from the composition link, a range gives its maximum and a note") {
         val list = operationalList(4, designation = "ВЭ.1", name = "Изделие")
         val data = root(
             composition(documentSet(3, list), quantity = Quantity.Exact(2.5)),
             composition(documentSet(5, list), quantity = Quantity.Range(1.5, 3.0)),
         ).toSpecificationData()
 
-        data.kits.map { it.quantity } shouldBe listOf(2.5, 1.5)
-        data.kits.map { it.notes } shouldBe listOf(emptyList(), emptyList())
+        data.kits.map { it.quantity } shouldBe listOf(2.5, 3.0)
+        data.kits.map { it.notes } shouldBe listOf(emptyList(), listOf("Наиб. кол."))
     }
 
     should("give no row to a document set without an operational documents list and do not read its quantity") {
@@ -540,7 +559,7 @@ class ProductNodeSpecificationTest : ShouldSpec({
         data.materials.single().notes shouldBe emptyList()
     }
 
-    should("show the lower bound of a quantity range and the upper bound in the notes") {
+    should("show the maximum of a quantity range in the quantity column and a note without the number") {
         val data = root(
             composition(node(2, kind = PdmNodeKind.Part), Quantity.Range(1.0, 3.0), note = AttributeValue.Text("Закалить")),
             composition(
@@ -551,16 +570,10 @@ class ProductNodeSpecificationTest : ShouldSpec({
             ),
         ).toSpecificationData()
 
-        data.parts.single().quantity shouldBe 1.0
-        data.parts.single().notes shouldBe listOf("Наиб. кол. 3", "Закалить")
-        data.materials.single().quantity shouldBe 0.5
-        data.materials.single().notes shouldBe listOf("кг", "*)1A,2B", "Наиб. кол. 1,25")
-    }
-
-    should("round the upper bound of a range to a whole count outside the materials") {
-        val data = root(composition(node(2, kind = PdmNodeKind.Standard), Quantity.Range(2.0, 4.5))).toSpecificationData()
-
-        data.standards.single().notes shouldBe listOf("Наиб. кол. 5")
+        data.parts.single().quantity shouldBe 3.0
+        data.parts.single().notes shouldBe listOf("Наиб. кол.", "Закалить")
+        data.materials.single().quantity shouldBe 1.25
+        data.materials.single().notes shouldBe listOf("кг", "*)1A,2B", "Наиб. кол.")
     }
 
     should("give no maximum note for an exact quantity") {
@@ -1062,6 +1075,7 @@ class ProductNodeSpecificationTest : ShouldSpec({
             replacements = listOf(group(1, ReplacementType.Production, listOf(1))),
         ).toSpecificationData()
 
+        data.standards.single().quantity shouldBe 4.0
         data.standards.single().notes shouldBe listOf("Прим.", "Окраска")
     }
 
@@ -1077,7 +1091,7 @@ class ProductNodeSpecificationTest : ShouldSpec({
             ),
         ).toSpecificationData()
 
-        data.standards.first().notes shouldBe listOf("Окраска", "допуск. замена на поз. 7")
+        data.standards.first().notes shouldBe listOf("4 шт.", "Окраска", "допуск. замена на поз. 7")
     }
 
     should("put the unit of a material first and the note of the link second") {
@@ -1186,7 +1200,7 @@ class ProductNodeSpecificationTest : ShouldSpec({
 
         // no attributes of the order: the rows go by name (letters before digits, Cyrillic before Latin)
         data.standards shouldBe listOf(
-            StandardItem(position = 5, name = "Болт М12x25", quantity = 4.0, notes = listOf("Допуск. замена на поз. 7 совместно с поз. 8")),
+            StandardItem(position = 5, name = "Болт М12x25", quantity = null, notes = listOf("4 шт.", "допуск. замена на поз. 7 совместно с поз. 8")),
             StandardItem(position = 7, name = "Болт 2М12x25", quantity = null, notes = listOf("4 шт.", "примен. с поз. 8 взамен поз. 5")),
             StandardItem(position = 9, name = "Шайба 80", quantity = 1.0),
             StandardItem(position = 8, name = "Шплинт 3,2x28.4", quantity = null, notes = listOf("4 шт.", "примен. с поз. 7 взамен поз. 5")),
@@ -1194,7 +1208,7 @@ class ProductNodeSpecificationTest : ShouldSpec({
         )
     }
 
-    should("show the lower bound of a non-basic range as the count and keep the upper bound note") {
+    should("show the maximum of a non-basic range in the quantity column and no count in the notes") {
         val data = rootNode(
             usages = listOf(
                 composition(node(2, kind = PdmNodeKind.Standard, designation = AttributeValue.Text("Болт")), Quantity.Exact(4.0), position = Field.Value(5), linkId = 1),
@@ -1204,9 +1218,14 @@ class ProductNodeSpecificationTest : ShouldSpec({
         ).toSpecificationData()
 
         data.standards shouldBe listOf(
-            StandardItem(position = 5, name = "Болт", quantity = 4.0, notes = listOf("Допуск. замена на поз. 7")),
-            StandardItem(position = 7, name = "Гайка", quantity = null, notes = listOf("2 шт.", "Наиб. кол. 5", "примен. взамен поз. 5")),
+            StandardItem(position = 5, name = "Болт", quantity = null, notes = listOf("4 шт.", "допуск. замена на поз. 7")),
+            StandardItem(position = 7, name = "Гайка", quantity = 4.5, notes = listOf("Наиб. кол.", "взамен поз. 5")),
         )
+
+        val table = specification(data).elements.filterIsInstance<IrTable>().single()
+        val rows = (table.content.single() as IrGroup).rows
+        rows.map { it.cells[5].text } shouldBe listOf("", "5")
+        rows.map { it.cells[6].text } shouldBe listOf("4 шт.\nдопуск. замена на поз. 7", "Наиб. кол.\nвзамен поз. 5")
     }
 
     should("keep the replacement text of a basic item lowercase when a note comes before it") {
@@ -1218,10 +1237,11 @@ class ProductNodeSpecificationTest : ShouldSpec({
             replacements = listOf(group(1, ReplacementType.Permissible, listOf(1), listOf(2))),
         ).toSpecificationData()
 
-        data.standards.first().notes shouldBe listOf("Наиб. кол. 5", "допуск. замена на поз. 7")
+        data.standards.first().quantity shouldBe 4.5
+        data.standards.first().notes shouldBe listOf("Наиб. кол.", "допуск. замена на поз. 7")
     }
 
-    should("give a non-basic material its count with the unit and no repeated unit note") {
+    should("give both materials in a replacement their counts with the unit and no repeated unit note") {
         val data = rootNode(
             usages = listOf(
                 composition(node(2, kind = PdmNodeKind.Material, designation = AttributeValue.Text("Сталь 45")), Quantity.Exact(1.0), Field.Value("кг"), position = Field.Value(5), linkId = 1),
@@ -1232,8 +1252,8 @@ class ProductNodeSpecificationTest : ShouldSpec({
 
         // no material kind: the rows go by name, 09 before 45
         data.materials shouldBe listOf(
-            MaterialItem(position = 7, name = "Сталь 09Г2С", quantity = null, notes = listOf("2,5 кг", "примен. взамен поз. 5")),
-            MaterialItem(position = 5, name = "Сталь 45", quantity = 1.0, notes = listOf("кг", "допуск. замена на поз. 7")),
+            MaterialItem(position = 7, name = "Сталь 09Г2С", quantity = null, notes = listOf("2,5 кг", "взамен поз. 5")),
+            MaterialItem(position = 5, name = "Сталь 45", quantity = null, notes = listOf("1 кг", "допуск. замена на поз. 7")),
         )
     }
 
