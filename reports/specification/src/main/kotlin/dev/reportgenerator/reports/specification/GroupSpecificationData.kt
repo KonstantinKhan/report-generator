@@ -1,7 +1,6 @@
 package dev.reportgenerator.reports.specification
 
 import dev.reportgenerator.domain.CompositionUsage
-import dev.reportgenerator.domain.DocumentUsage
 import dev.reportgenerator.domain.PdmNode
 import dev.reportgenerator.domain.PdmNodeKind
 import dev.reportgenerator.domain.VariantUsage
@@ -54,7 +53,7 @@ fun PdmNode.toGroupSpecificationData(): GroupSpecificationData {
 
     // The first usage of every key (the root first) gives the cells of the row; the quantity of the key per column.
     val compositionUsages = linkedMapOf<ItemKey, CompositionUsage>()
-    val documentUsages = linkedMapOf<ItemKey, DocumentUsage>()
+    val documents = linkedMapOf<ItemKey, SpecificationDocument>()
     val quantities = HashMap<ItemKey, MutableMap<Int, Double>>()
     columns.forEachIndexed { column, execution ->
         execution.usages.filterIsInstance<CompositionUsage>().filter { it.isShown(documentSets = true) }.forEach { usage ->
@@ -62,18 +61,17 @@ fun PdmNode.toGroupSpecificationData(): GroupSpecificationData {
             compositionUsages.putIfAbsent(key, usage)
             quantities.getOrPut(key) { mutableMapOf() }.putIfAbsent(column, usage.quantityOf())
         }
-        execution.usages.filterIsInstance<DocumentUsage>().filter { it.isSpecificationDocument() }.forEach { usage ->
-            documentUsages.putIfAbsent(ItemKey(usage.target.id.asInt(), null), usage)
+        execution.specificationDocuments().forEach { document ->
+            documents.putIfAbsent(document.key, document)
         }
     }
 
-    // Every item is registered under its key by identity: the sorts of the sections keep the instances.
+    // Rows with quantities are registered under their key by identity: the sorts keep the instances.
     val keyOf = IdentityHashMap<Any, ItemKey>()
     fun <T : Any> T.keyed(key: ItemKey): T = also { keyOf[it] = key }
     fun ofKind(kind: PdmNodeKind) = compositionUsages.entries.filter { it.value.target.kind == kind }
 
-    val documentation = documentUsages.map { (key, usage) -> usage.target.toDocumentationItem().keyed(key) }
-        .sortedWith(documentationOrder)
+    val documentation = documents.values.toDocumentationItems()
     val assemblies = ofKind(PdmNodeKind.Assembly).map { (key, usage) -> usage.toAssemblyItem(replacements).keyed(key) }
         .sortedByDesignationAndName()
     val parts = ofKind(PdmNodeKind.Part).map { (key, usage) -> usage.toPartItem(replacements).keyed(key) }
@@ -124,7 +122,7 @@ fun PdmNode.toGroupSpecificationData(): GroupSpecificationData {
     )
 }
 
-// The mark of a documentation row in every column (the documentation is the same for every execution).
+// Mark every execution column, even for a document from only one execution.
 internal const val DOCUMENTATION_MARK = "х"
 
 // The text of an item's quantity in a column: "-" when the item is not in the execution or its quantity is zero, otherwise

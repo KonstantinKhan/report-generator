@@ -96,18 +96,45 @@ class GroupSpecificationDataTest : ShouldSpec({
         rowOf(data, drawing).values shouldBe listOf("х", "х")
     }
 
-    should("keep only assembly drawings in the grouped documentation and sort by designation, not by code") {
+    should("order direct documents by the shared code priorities and omit specifications and unlabelled documents") {
         fun doc(kind: PdmNodeKind, designation: String, code: String): DocumentUsage {
             val target = node(kind, designation, designation)
             return DocumentUsage(target.copy(attributes = target.attributes + (AttributeKey.DocumentCode to AttributeValue.Text(code))))
         }
         val data = root(
             doc(PdmNodeKind.AssemblyDrawing, "АБ.03", "СБ"),
-            doc(PdmNodeKind.DetailDrawing, "АБ.01", "ЧД"),
-            doc(PdmNodeKind.AssemblyDrawing, "АБ.02", "КУ"),
+            doc(PdmNodeKind.DetailDrawing, "АБ.04", "ЧД"),
+            doc(PdmNodeKind.Unmapped("Инструкция"), "АБ.01", "ИМ"),
+            doc(PdmNodeKind.Unmapped("Извещение"), "АБ.05", "И2"),
+            doc(PdmNodeKind.Unmapped("Прочий документ"), "АБ.02", "другой"),
+            doc(PdmNodeKind.Unmapped("Прочий документ"), "АБ.07", " "),
+            doc(PdmNodeKind.Specification, "АБ.00", "МД"),
+            DocumentUsage(node(PdmNodeKind.AssemblyDrawing, "", " ")),
         ).toGroupSpecificationData()
 
-        data.rows.map { it.item.name } shouldBe listOf("АБ.02", "АБ.03")
+        data.rows.map { it.item.designation } shouldBe listOf("АБ.04", "АБ.03", "АБ.05", "АБ.01", "АБ.02", "АБ.07")
+    }
+
+    should("merge first-level part models from all executions by id without taking other part documents or nested models") {
+        val kind = PdmNodeKind.Unmapped("3D-модель детали")
+        val shared = node(kind, "МОД.2", "Модель из основного исполнения")
+        val variantOnly = node(kind, "МОД.3", "Модель только в исполнении")
+        val drawing = node(PdmNodeKind.DetailDrawing, "ЧД.1", "Чертёж детали")
+        val subpart = part("АБ.03").copy(usages = listOf(DocumentUsage(node(kind, "МОД.4", "Глубже первого уровня"))))
+        val subassembly = execution("АБ.04", link(subpart), DocumentUsage(node(kind, "МОД.5", "Документ дочерней сборки")))
+        val rootPart = part("АБ.01").copy(usages = listOf(DocumentUsage(shared), DocumentUsage(drawing)))
+        val variantPart = part("АБ.02").copy(usages = listOf(
+            DocumentUsage(shared.copy(attributes = shared.attributes + (AttributeKey.Name to AttributeValue.Text("Другая строка")))),
+            DocumentUsage(variantOnly),
+        ))
+        val variant = execution("ИЗД-2", link(variantPart))
+
+        val data = root(DocumentUsage(shared), link(rootPart), link(subassembly), variants = listOf(variant))
+            .toGroupSpecificationData()
+
+        val documents = data.rows.filter { it.item.section == SpecificationSection.DOCUMENTATION }
+        documents.map { it.item.name } shouldBe listOf(nameOf(shared), nameOf(variantOnly))
+        documents.map { it.values } shouldBe listOf(listOf("х", "х"), listOf("х", "х"))
     }
 
     should("keep a row whose every column is a dash") {
