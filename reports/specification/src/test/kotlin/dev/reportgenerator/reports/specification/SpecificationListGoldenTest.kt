@@ -12,6 +12,7 @@ import dev.reportgenerator.domain.Quantity
 import dev.reportgenerator.domain.Usage
 import dev.reportgenerator.geometry.Length
 import dev.reportgenerator.geometry.Rect
+import dev.reportgenerator.geometry.mm
 import dev.reportgenerator.ir.IrDocument
 import dev.reportgenerator.layout.DefaultFontRegistry
 import dev.reportgenerator.layout.PdfBoxTextMeasurer
@@ -111,13 +112,31 @@ class SpecificationListGoldenTest : ShouldSpec({
 
     should("lay out every fixture to its golden dump") {
         val pdfDir = System.getenv("GOLDEN_PDF_DIR")?.let(::File)?.also { it.mkdirs() }
-        for ((name, doc) in fixtures()) {
+        val actuals = fixtures().map { (name, doc) ->
             val laidOut = layOut(doc, measurer, fonts::resolve)
+            // Hand calculation: first page fits 25 rows with the 62 mm stamp/PЗ reserve,
+            // or 28 with the 40 mm stamp; every continuation fits 31 rows of 8 mm.
+            val multi = name.contains("multi")
+            val withPz = !name.contains("no-pz")
+            laidOut.pages.size shouldBe if (multi) 9 else 1
+            val numbers = laidOut.pages.flatMap { page ->
+                page.elements.filterIsInstance<PositionedText>()
+                    .filter { it.rect.x >= 20.mm && it.rect.x < 27.mm && it.rect.y >= 25.mm }
+                    .sortedBy { it.rect.y.raw }.map { it.text.toInt() }
+            }
+            val firstRows = if (withPz) 25 else 28
+            numbers shouldBe (1..(firstRows + if (multi) 8 * 31 else 0)).toList()
             val actual = dump(laidOut)
             val golden = File("src/test/resources/golden/$name.txt")
             if (!golden.exists()) golden.writeText(actual)
-            actual shouldBe golden.readText()
-            pdfDir?.let { File(it, "$name.pdf").writeBytes(renderToPdf(laidOut, fonts.registry)) }
+            pdfDir?.let {
+                File(it, "$name.actual.txt").writeText(actual)
+                File(it, "$name.pdf").writeBytes(renderToPdf(laidOut, fonts.registry))
+            }
+            name to actual
+        }
+        for ((name, actual) in actuals) {
+            actual shouldBe File("src/test/resources/golden/$name.txt").readText()
         }
     }
 

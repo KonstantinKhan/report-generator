@@ -7,8 +7,8 @@ import dev.reportgenerator.template.dataContext
 
 // Adapter SpecificationListData -> DataContext (schema + values) for the template of the specification list sheet
 // (gost-spec-list.yaml). The item record is one row of the sheet: the cell "Куда входит" is two columns (the designation and
-// the quantity of the parents), each line of it is one text line of the same cell, separated by "\n" (one physical line of
-// the flow table per parent). The record is built here; the YAML decides the grouping and how a value is shown.
+// the quantity of the parents), separated by "\n" (one physical line per parent). Parent contributions to the product
+// total follow the same lines; SpecificationList attaches the grand total as the record's footer.
 fun SpecificationListData.toDataContext(): DataContext = dataContext {
     doc {
         string("designation", documentDesignation)
@@ -33,7 +33,7 @@ private val LIST_SECTIONS = listOf(
 )
 
 // The fields of one row: the designation and the name of the object, the parents (one line each: the designation and
-// the quantity), the total quantity (the first line only) and the notes (empty in this sheet).
+// the quantity), the product quantities by parent and the notes.
 // `section` is the section of the row (groupBy in the YAML); the values are null when the row is not given (schema only).
 internal fun RecordBuilder.listItemFields(row: SpecificationListRow?) {
     // the sections of the sheet only (the template's groupBy order): the list has no other kinds of rows
@@ -47,6 +47,12 @@ internal fun RecordBuilder.listItemFields(row: SpecificationListRow?) {
             parent.quantity?.let { formatQuantity(it, false) }.orEmpty()
         },
     )
-    string("total", row?.total?.let { formatQuantity(it, false) })
+    string("total", row?.let {
+        if (it.hasParentTotals()) it.parents.joinToString("\n") { parent -> formatQuantity(parent.quantityInProduct!!, false) }
+        else it.total?.let { total -> formatQuantity(total, false) }
+    })
     string("notes", row?.notes)
 }
+
+internal fun SpecificationListRow.hasParentTotals(): Boolean =
+    total != null && parents.size > 1 && parents.all { it.quantityInProduct != null }

@@ -169,7 +169,7 @@ blocks:
       # "№ строки": the engine numbers every physical line of a data record and every blank filler row down to the frame,
       # one running counter through the groups and the pages (scope: table). Group titles, spacers and totals get no
       # number (the engine has no option for them, see the wiki page).
-      lines: {start: 1, scope: table, fill: true}
+      lines: {start: 1, scope: table, fill: true, structural: true}
       styles: {head: tableHeader, data: tableText, groupTitle: groupHeader}
       # Sections: the assembly units, then the kits (a section without rows makes no group: skipEmpty).
       groupBy:
@@ -186,7 +186,7 @@ blocks:
         - {id: name, width: 130, stick: first}
         - {id: parentDesignation, width: 70}
         - {id: parentQuantity, width: 10, align: center}
-        - {id: total, width: 12, stick: first, align: center}
+        - {id: total, width: 12, align: center}
         - {id: notes, width: 96, stick: first, align: left}
       header:
         repeat: true               # on every page; the height is the sum of the two rows (6 + 14 = 20)

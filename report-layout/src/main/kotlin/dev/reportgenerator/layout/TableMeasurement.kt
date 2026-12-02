@@ -231,8 +231,11 @@ private fun buildLegacyBlocks(
     textMeasurer: TextMeasurer,
     tablePath: String
 ): List<LayoutBlock> {
-    require(table.footer.isEmpty() && table.content.none { it is IrGroup && it.footer.isNotEmpty() }) {
-        "total rows (IrGroup.footer / IrTable.footer) need a fixed IrTable.rowHeight"
+    require(table.footer.isEmpty() && table.content.none {
+        (it is IrGroup && (it.footer.isNotEmpty() || it.rows.any { row -> row.footer.isNotEmpty() })) ||
+            (it is IrRow && it.footer.isNotEmpty())
+    }) {
+        "total rows (IrRow.footer / IrGroup.footer / IrTable.footer) need a fixed IrTable.rowHeight"
     }
     val blocks = mutableListOf<LayoutBlock>()
 
@@ -312,7 +315,13 @@ private fun buildBorderedBlocks(
     // The physical rows of a data record, preceded by its sub-title rows (IrRow.subTitle) bound to the first data
     // line (like the group title prefix, IrGroupTitle.keepWithRows = false drops the chain).
     fun recordBlocks(row: IrRow, path: String): List<BorderedRowBlock> {
-        val data = physicalRowBlocks(row, path, numbered = true)
+        val physical = physicalRowBlocks(row, path, numbered = true)
+        val footer = footerBlocks(row.footer, path)
+        val data = if (footer.isEmpty()) physical else {
+            physical.dropLast(1) + (physical.takeLast(1) + footer).mapIndexed { index, block ->
+                if (index < footer.size) block.copy(constraints = block.constraints.copy(keepWithNext = true)) else block
+            }
+        }
         val text = row.subTitle ?: return data
         val sub = requireNotNull(table.subTitle) { "IrRow.subTitle needs IrTable.subTitle (the look of the sub-title row)" }
         val column = table.columns.indexOfFirst { it.id == sub.column }

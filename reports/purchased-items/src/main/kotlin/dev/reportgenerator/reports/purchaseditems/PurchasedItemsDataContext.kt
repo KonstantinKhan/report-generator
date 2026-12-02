@@ -21,8 +21,17 @@ fun PurchasedItemsData.toDataContext(): DataContext = dataContext {
 
 fun PurchasedItemsData.itemRecords(): List<DataValue.Record> {
     val groups = PurchasedItemGroup.entries.map { it.name }
-    return rows.map { row ->
-        dataContext { item { itemFields(row, groups) } }.get("item") as DataValue.Record
+    val ordered = rows.sortedWith(purchasedItemRowOrder)
+    return ordered.groupBy { listOf(it.itemId, it.supplyDocument, it.unit, it.selectionRelated) }.values.flatMap { occurrences ->
+        occurrences.map { row ->
+            dataContext { item { itemFields(row, groups) } }.get("item") as DataValue.Record
+        } + if (occurrences.size > 1) listOf(
+            dataContext { item {
+                itemFields(null, groups)
+                enum("section", groups, occurrences.first().group.name)
+                decimal("total", occurrences.sumOf { it.quantityTotal })
+            } }.get("item") as DataValue.Record
+        ) else emptyList()
     } + references.map { reference ->
         dataContext { item {
             itemFields(null, groups)

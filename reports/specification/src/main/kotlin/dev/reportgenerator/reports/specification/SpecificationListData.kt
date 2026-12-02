@@ -16,13 +16,13 @@ enum class SpecificationListSection { ASSEMBLY, KIT, REFERENCE }
 // parents of the object: the designation of the parent's specification and the quantity of the composition link, one line
 // per link. The rows of a section are sorted as in the group specification (SpecificationOrder).
 //
-// The walk goes down the composition at any depth from the root (the root is not a row). An object of the kind Assembly
+// The walk goes down the composition at any depth; the head specification is the first row. An object of the kind Assembly
 // or Kit, a composition child of a walked node:
 // - with an operational documents list of the code «ВС» is skipped with its whole subtree (it is not walked);
 // - without a specification is skipped as a row, its children are still walked (decision: the object is not a parent in
 //   the cells, so the links from it are not listed; a child of it gets the parents from its other links with a specification).
-// One row per object (the walk visits every object once): the parents are the links from the walked objects with a
-// specification (the root included), the total is the sum of their quantities.
+// One record per object: every root path contributes to its total, while every direct parent link is counted once
+// in the parent's quantity. Parents are the walked objects with a specification (the root included).
 //
 // `rows` = the rows in the order of the sheet: the assemblies, then the kits, each by designation and name.
 data class SpecificationListData(
@@ -51,6 +51,7 @@ class SpecificationListParent(
     val designation: String,
     /** Null for a member of a permissible replacement: its quantity is printed in the notes. */
     val quantity: Double?,
+    val quantityInProduct: Double? = null,
 )
 
 // The specification list data of a root node. The structure is the one of [specificationListQuery] (every depth, the
@@ -81,7 +82,7 @@ fun PdmNode.toSpecificationListData(): SpecificationListData {
     fun walk(node: PdmNode, label: String?, factor: Double, path: Set<Int>) {
         node.usages.filterIsInstance<CompositionUsage>()
             .filter { it.target.kind == PdmNodeKind.Assembly || it.target.kind == PdmNodeKind.Kit }
-            .forEach { usage ->
+            .forEachIndexed { edgeIndex, usage ->
                 val child = usage.target
                 val childId = child.id.asInt()
                 if (childId in path) {
@@ -107,9 +108,9 @@ fun PdmNode.toSpecificationListData(): SpecificationListData {
                             baseNote = specification?.attributes?.get(AttributeKey.Note).textOrNull(),
                         )
                     }
-                    if (label != null) builder.addParent(label, quantity)
+                    if (label != null) builder.addParent(label, quantity, node.id.asInt(), edgeIndex, cumulativeQuantity)
                     builder.total = (builder.total ?: 0.0) + cumulativeQuantity
-                    return@forEach
+                    return@forEachIndexed
                 }
 
                 val replacementText = node.replacementTextOf(usage)
@@ -131,12 +132,12 @@ fun PdmNode.toSpecificationListData(): SpecificationListData {
                         )
                     }
                     if (replacementText != null) {
-                        if (label != null) builder.addParent(label, null)
+                        if (label != null) builder.addParent(label, null, node.id.asInt(), edgeIndex)
                         builder.replacementNotes += "${formatQuantity(quantity, false)} шт. $replacementText"
                         builder.replacement = true
                         builder.total = null
                     } else {
-                        if (label != null) builder.addParent(label, quantity)
+                        if (label != null) builder.addParent(label, quantity, node.id.asInt(), edgeIndex, cumulativeQuantity)
                         if (!builder.replacement) builder.total = (builder.total ?: 0.0) + cumulativeQuantity
                     }
                 }
@@ -167,21 +168,29 @@ private class RowBuilder(
     var total: Double? = null,
     val baseNote: String? = null,
 ) {
-    private val parents = mutableListOf<SpecificationListParent>()
+    private val parents = linkedMapOf<String, SpecificationListParent>()
+    private val parentEdges = mutableSetOf<Pair<Int, Int>>()
     val replacementNotes = mutableListOf<String>()
     var replacement: Boolean = false
 
-    fun addParent(designation: String, quantity: Double?) {
-        if (parents.none { it.designation == designation && it.quantity == quantity }) {
-            parents += SpecificationListParent(designation, quantity)
-        }
+    fun addParent(designation: String, quantity: Double?, parentId: Int, edgeIndex: Int, cumulative: Double? = null) {
+        // A shared parent is revisited along each root path. Count its direct link once,
+        // while retaining separate links to the same child inside that specification.
+        val newEdge = parentEdges.add(parentId to edgeIndex)
+        val previous = parents[designation]
+        val combined = if (previous == null) quantity
+            else if (previous.quantity == null || quantity == null) null
+            else if (newEdge) previous.quantity + quantity else previous.quantity
+        val inProduct = if (previous == null) cumulative
+            else if (previous.quantityInProduct == null || cumulative == null) null else previous.quantityInProduct + cumulative
+        parents[designation] = SpecificationListParent(designation, combined, inProduct)
     }
 
     fun toRow(): SpecificationListRow = SpecificationListRow(
         section = section,
         designation = designation,
         name = name,
-        parents = parents.toList(),
+        parents = parents.values.toList(),
         total = total.takeUnless { replacement },
         notes = (listOfNotNull(baseNote) + replacementNotes).distinct().joinToString(" ").ifBlank { null },
     )

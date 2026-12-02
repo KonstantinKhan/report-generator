@@ -125,7 +125,9 @@ data class IrGroup(
 data class IrRow(
     val cells: List<IrCell>,
     val constraints: LayoutConstraints = LayoutConstraints.Default,
-    val subTitle: String? = null
+    val subTitle: String? = null,
+    // Per-record totals stay with the last physical line when the record crosses pages.
+    val footer: List<IrTotalRow> = emptyList()
 ) : IrTableElement
 
 // One cell over the columns from `from` to `to` (column ids, both included), e.g. a section title over two columns.

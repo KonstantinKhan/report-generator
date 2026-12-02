@@ -155,6 +155,17 @@ class SpecificationListDataTest : ShouldSpec({
         rowOf(data, "СБ.02").total shouldBe 6.0
     }
 
+    should("sum distinct links in one parent without recounting them through shared ancestor paths") {
+        val leaf = unit(PdmNodeKind.Assembly, "СБ.03")
+        val parent = unit(PdmNodeKind.Assembly, "СБ.02", link(leaf, 2.0), link(leaf, 2.0))
+        val left = unit(PdmNodeKind.Assembly, "СБ.01", link(parent, 3.0))
+        val data = root(link(left, 2.0), link(parent, 1.0)).toSpecificationListData()
+
+        rowOf(data, "СБ.03").parents.single().quantity shouldBe 4.0
+        rowOf(data, "СБ.03").parents.single().quantityInProduct shouldBe 28.0
+        rowOf(data, "СБ.03").total shouldBe 28.0
+    }
+
     should("move permissible replacement quantities to notes and clear quantity columns") {
         val basic = unit(PdmNodeKind.Assembly, "СБ.10")
         val replacement = unit(PdmNodeKind.Assembly, "СБ.20")
@@ -255,7 +266,7 @@ class SpecificationListDataTest : ShouldSpec({
         val record = data.itemRecords().single { (it.fields["designation"] as DataValue.Str).value == "СБ.03" }
         (record.fields["parentDesignation"] as DataValue.Str).value shouldBe "СБ.01\nСБ.02"
         (record.fields["parentQuantity"] as DataValue.Str).value shouldBe "2\n3"
-        (record.fields["total"] as DataValue.Str).value shouldBe "5"
+        (record.fields["total"] as DataValue.Str).value shouldBe "2\n3"
     }
 
     should("make an empty list for a product without any object") {

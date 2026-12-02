@@ -27,6 +27,7 @@ private data class RowKey(
     val supplyDocument: String?,
     val unit: String,
     val inclusion: String,
+    val selectionRelated: Boolean,
 )
 
 fun PdmNode.toPurchasedItemsData(): PurchasedItemsData {
@@ -68,7 +69,10 @@ fun PdmNode.toPurchasedItemsData(): PurchasedItemsData {
             val childInKit = inKit || usage.target.kind == PdmNodeKind.Kit || usage.isKitSection()
             val childSelectionRelated = selectionRelated || usage.isSelectionElement()
             if (usage.target.isPurchased()) {
-                val parentDesignation = node.text(AttributeKey.Designation) ?: node.keyText()
+                val parentDesignation = node.usages.filterIsInstance<DocumentUsage>()
+                    .firstOrNull { it.target.kind == PdmNodeKind.Specification }?.target
+                    ?.let { it.text(AttributeKey.Designation) ?: it.keyText() }
+                    ?: node.text(AttributeKey.Designation) ?: node.keyText()
                     ?: "#${node.id.asInt()}"
                 occurrences += RawOccurrence(
                     target = usage.target,
@@ -94,12 +98,16 @@ fun PdmNode.toPurchasedItemsData(): PurchasedItemsData {
             occurrence.target.text(AttributeKey.SupplyDocument),
             occurrence.unit,
             occurrence.parentDesignation,
+            occurrence.selectionRelated,
         )
     }.map { (key, group) ->
         val target = group.first().target
         val itemName = target.keyText() ?: target.text(AttributeKey.Name)
             ?: throw PurchasedItemsDataException("Purchased node ${key.itemId}: key attribute/product is missing")
         val adjustment = target.decimal(AttributeKey.AdjustmentQuantity) ?: BigDecimal.ZERO
+        if (adjustment.signum() < 0) {
+            throw PurchasedItemsDataException("Node ${key.itemId}: adjustment quantity must not be negative")
+        }
         val notes = group.mapNotNull { it.note }.distinct().toMutableList()
         key.unit.takeUnless { it.isPieceUnit() }?.let { unit ->
             if (notes.none { it.equals(unit, ignoreCase = true) }) notes += unit
@@ -119,7 +127,7 @@ fun PdmNode.toPurchasedItemsData(): PurchasedItemsData {
             note = notes.joinToString("; ").ifBlank { null },
             selectionRelated = group.any { it.selectionRelated },
         )
-    }.sortedWith(compareBy<PurchasedItemRow>({ it.group.ordinal }, { it.selectionRelated }, { it.name.lowercase() }, { it.inclusion }))
+    }.sortedWith(purchasedItemRowOrder)
 
     return PurchasedItemsData(
         documentDesignation = purchasedItemsDocuments().firstOrNull()
