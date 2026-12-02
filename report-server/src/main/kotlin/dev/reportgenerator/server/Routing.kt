@@ -182,7 +182,8 @@ fun Application.reportServerModule(
                 return@post
             }
 
-            val customerRepresentative = call.parameters["customerRepresentative"]?.toBooleanStrictOrNull() ?: true
+            val customerRepresentative = call.request.queryParameters["customerRepresentative"]
+                ?.toBooleanStrictOrNull() ?: true
 
             val id = UUID.randomUUID().toString()
             val structure = structureClient.loadSpecificationStructure(PdmNodeId(versionId))
@@ -208,7 +209,8 @@ fun Application.reportServerModule(
                 return@post
             }
 
-            val customerRepresentative = call.parameters["customerRepresentative"]?.toBooleanStrictOrNull() ?: true
+            val customerRepresentative = call.request.queryParameters["customerRepresentative"]
+                ?.toBooleanStrictOrNull() ?: true
 
             val id = UUID.randomUUID().toString()
             val structure = structureClient.loadSpecificationStructure(PdmNodeId(versionId))
@@ -235,7 +237,8 @@ fun Application.reportServerModule(
                 return@post
             }
 
-            val customerRepresentative = call.parameters["customerRepresentative"]?.toBooleanStrictOrNull() ?: true
+            val customerRepresentative = call.request.queryParameters["customerRepresentative"]
+                ?.toBooleanStrictOrNull() ?: true
 
             val id = UUID.randomUUID().toString()
             val structure = structureClient.loadSpecificationListStructure(PdmNodeId(versionId))

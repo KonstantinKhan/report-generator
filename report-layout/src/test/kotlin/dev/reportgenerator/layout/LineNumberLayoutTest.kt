@@ -171,6 +171,17 @@ class LineNumberLayoutTest {
     }
 
     @Test
+    fun `record total moves with its last data line instead of starting a page`() {
+        val final = row("last").copy(footer = listOf(total("sum")))
+        val doc = layOut(table((1..10).map { row("a$it") } + final,
+            numbers = IrLineNumbers("n", numberStructural = true)))
+        assertEquals(2, doc.pages.size)
+        assertEquals((1..10).map(Int::toString), numbers(doc, 1))
+        assertEquals(listOf("11", "12"), numbers(doc, 2))
+        assertEquals(listOf("last", "sum"), names(doc, 2))
+    }
+
+    @Test
     fun `structural numbering includes group spacers and title`() {
         // One group occupies blank + title + blank + data, then seven filler rows: every one of the 11 grid rows is numbered.
         val group = IrGroup("Детали", listOf(row("a")))

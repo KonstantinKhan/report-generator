@@ -5,6 +5,10 @@ import dev.reportgenerator.geometry.PageFormat
 import dev.reportgenerator.geometry.mm
 import dev.reportgenerator.ir.FlowTables
 import dev.reportgenerator.ir.IrDocument
+import dev.reportgenerator.ir.IrGroup
+import dev.reportgenerator.ir.IrCell
+import dev.reportgenerator.ir.IrTotalRow
+import dev.reportgenerator.ir.TextAlign
 import dev.reportgenerator.ir.StaticSlot
 import dev.reportgenerator.ir.document
 import dev.reportgenerator.ir.frames.GostSpecTemplate
@@ -37,6 +41,24 @@ fun specificationList(data: SpecificationListData, customerRepresentative: Boole
             staticTemplate = sheet.template,
         )
 
-        table(FlowTables.build(sheet.flowTable, dataContext.schema, data.itemRecords(), sheet.flowTablePath))
+        val body = FlowTables.build(sheet.flowTable, dataContext.schema, data.itemRecords(), sheet.flowTablePath)
+        val totalColumn = body.columns.indexOfFirst { it.id == "total" }
+        val sections = SpecificationListSection.entries.filter { section -> data.rows.any { it.section == section } }.iterator()
+        table(body.copy(content = body.content.flatMap { element ->
+            if (element !is IrGroup) listOf(element) else {
+                val section = sections.next()
+                val records = data.rows.filter { it.section == section }
+                val withTotals = element.copy(rows = element.rows.mapIndexed { index, row ->
+                    val source = records[index]
+                    if (!source.hasParentTotals()) row else row.copy(footer = listOf(IrTotalRow(
+                        row.cells.mapIndexed { column, cell ->
+                            if (column == totalColumn) cell.copy(text = formatQuantity(source.total!!, false))
+                            else IrCell("", align = TextAlign.CENTER)
+                        }
+                    )))
+                })
+                if (withTotals.title.isEmpty()) withTotals.rows else listOf(withTotals)
+            }
+        }))
     }
 }

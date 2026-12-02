@@ -1,6 +1,8 @@
 package dev.reportgenerator.reports.specification
 
 import dev.reportgenerator.ir.frames.GostSpecTemplate
+import dev.reportgenerator.ir.IrTable
+import dev.reportgenerator.ir.IrRow
 import dev.reportgenerator.layout.DefaultFontRegistry
 import dev.reportgenerator.layout.PdfBoxTextMeasurer
 import dev.reportgenerator.layout.layOut
@@ -23,13 +25,13 @@ class SpecificationListTest : ShouldSpec({
         documentName = "Ведомость спецификаций",
         rows = listOf(
             SpecificationListRow(
-                section = SpecificationSection.ASSEMBLY,
+                section = SpecificationListSection.ASSEMBLY,
                 designation = "СБ.01",
                 name = "Узел",
                 parents = listOf(SpecificationListParent("ИЗД.00", 1.0), SpecificationListParent("СБ.02", 2.0)),
             ),
             SpecificationListRow(
-                section = SpecificationSection.KIT,
+                section = SpecificationListSection.KIT,
                 designation = "КМ.01",
                 name = "Комплект",
                 parents = emptyList(),
@@ -40,6 +42,16 @@ class SpecificationListTest : ShouldSpec({
     should("load the list template: its name and the 7 columns of the body") {
         GostSpecTemplate.LIST_LANDSCAPE.template.name shouldBe "gost-spec-list"
         GostSpecTemplate.LIST_LANDSCAPE.flowTable.columns.size shouldBe 7
+    }
+
+    should("print contributions by parent and keep their grand total below the last parent") {
+        val shared = SpecificationListRow(SpecificationListSection.ASSEMBLY, "СБ.03", "Общий узел",
+            listOf(SpecificationListParent("СБ.01", 3.0, 6.0), SpecificationListParent("СБ.02", 2.0, 6.0)),
+            total = 12.0)
+        val document = specificationList(data.copy(rows = listOf(shared)), customerRepresentative = false)
+        val row = document.elements.filterIsInstance<IrTable>().single().content.single() as IrRow
+        row.cells[5].text shouldBe "6\n6"
+        row.footer.single().cells[5].text shouldBe "12"
     }
 
     should("lay out the list: every object and every parent is a text of the sheet") {

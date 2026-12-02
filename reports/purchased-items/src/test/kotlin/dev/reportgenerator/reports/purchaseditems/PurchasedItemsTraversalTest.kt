@@ -15,6 +15,9 @@ import org.junit.jupiter.api.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import java.math.BigDecimal
+import dev.reportgenerator.ir.IrGroup
+import dev.reportgenerator.ir.IrTable
+import dev.reportgenerator.template.DataValue
 
 class PurchasedItemsTraversalTest {
     @Test
@@ -31,6 +34,53 @@ class PurchasedItemsTraversalTest {
         assertEquals(0, BigDecimal("12.0").compareTo(data.rows.first { it.inclusion == "A.003" }.quantityOnProduct))
         assertEquals(0, BigDecimal("6.0").compareTo(data.rows.first { it.inclusion == "A.004" }.quantityOnProduct))
         assertEquals(BigDecimal("1"), data.rows.first().quantityAdjustment)
+    }
+
+    @Test
+    fun `shared item has a final total after its parent occurrences`() {
+        val shared = item(9, "Болт")
+        val data = root(uses(assembly(2, "A.002", uses(shared, 3.0)), 2.0),
+            uses(assembly(3, "A.003", uses(shared, 4.0)), 1.0)).toPurchasedItemsData()
+        val records = data.itemRecords()
+        assertEquals(3, records.size)
+        assertEquals(0, BigDecimal.TEN.compareTo((records.last().fields.getValue("total") as DataValue.Decimal).value))
+        val table = purchasedItemsReport(data).elements.single() as IrTable
+        val group = table.content.single() as IrGroup
+        assertEquals(2, group.rows.size)
+        assertEquals("10", group.rows.last().footer.single().cells[9].text)
+    }
+
+    @Test
+    fun `inclusion uses parent specification designation`() {
+        val specification = PdmNode(PdmNodeId(90), PdmNodeKind.Specification, attributes = attrs("ROOT СП"))
+        val root = root(uses(item(9, "Болт"), 1.0))
+        val data = root.copy(usages = root.usages + DocumentUsage(specification)).toPurchasedItemsData()
+        assertEquals("ROOT СП", data.rows.single().inclusion)
+    }
+
+    @Test
+    fun `negative adjustment is rejected`() {
+        assertFailsWith<PurchasedItemsDataException> {
+            root(uses(item(9, "Болт", adjustment = "-0,2"), 1.0)).toPurchasedItemsData()
+        }
+    }
+
+    @Test
+    fun `ordinary and selection occurrences of the same item remain separate`() {
+        val shared = item(9, "Болт")
+        val ordinary = uses(shared, 2.0)
+        val selection = uses(shared, 3.0).copy(attributes = mapOf(
+            LinkAttributeKey.SpecificationSection to AttributeValue.Text("Подборные элементы")))
+        val rows = root(ordinary, selection).toPurchasedItemsData().rows
+        assertEquals(listOf(false, true), rows.map { it.selectionRelated })
+        assertEquals(listOf(2, 3), rows.map { it.quantityOnProduct.intValueExact() })
+    }
+
+    @Test
+    fun `dimensions within an item name grow numerically`() {
+        val rows = root(uses(item(9, "Болт М12x10"), 1.0), uses(item(10, "Болт М8x10"), 1.0),
+            uses(item(11, "Болт М8x2"), 1.0)).toPurchasedItemsData().rows
+        assertEquals(listOf("Болт М8x2", "Болт М8x10", "Болт М12x10"), rows.map { it.name })
     }
 
     @Test

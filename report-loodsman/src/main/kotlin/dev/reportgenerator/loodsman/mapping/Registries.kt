@@ -51,6 +51,7 @@ object Registries {
             "sizeType" to AttributeKey.SizeType,
             "customerIndex" to AttributeKey.CustomerIndex,
             "documentCode" to AttributeKey.DocumentCode,
+            "note" to AttributeKey.Note,
             "sourceReceipt" to AttributeKey.SourceReceipt,
             "productCode" to AttributeKey.ProductCode,
             "alternativeProductCode" to AttributeKey.AlternativeProductCode,
