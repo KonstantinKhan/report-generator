@@ -26,7 +26,11 @@ fun SpecificationListData.itemRecords(): List<DataValue.Record> = rows.map { row
 }
 
 // The sections of the specification list, in the order of the sheet (the assemblies, then the kits).
-private val LIST_SECTIONS = listOf(SpecificationSection.ASSEMBLY, SpecificationSection.KIT)
+private val LIST_SECTIONS = listOf(
+    SpecificationListSection.ASSEMBLY,
+    SpecificationListSection.KIT,
+    SpecificationListSection.REFERENCE,
+)
 
 // The fields of one row: the designation and the name of the object, the parents (one line each: the designation and
 // the quantity), the total quantity (the first line only) and the notes (empty in this sheet).
@@ -37,7 +41,12 @@ internal fun RecordBuilder.listItemFields(row: SpecificationListRow?) {
     string("designation", row?.designation)
     string("name", row?.name)
     string("parentDesignation", row?.parents?.takeIf { it.isNotEmpty() }?.joinToString("\n") { it.designation })
-    string("parentQuantity", row?.parents?.takeIf { it.isNotEmpty() }?.joinToString("\n") { formatQuantity(it.quantity, false) })
+    string(
+        "parentQuantity",
+        row?.parents?.takeIf { it.isNotEmpty() }?.joinToString("\n") { parent ->
+            parent.quantity?.let { formatQuantity(it, false) }.orEmpty()
+        },
+    )
     string("total", row?.total?.let { formatQuantity(it, false) })
-    string("notes", null)
+    string("notes", row?.notes)
 }

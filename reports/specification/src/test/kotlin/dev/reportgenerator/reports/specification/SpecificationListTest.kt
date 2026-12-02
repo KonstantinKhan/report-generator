@@ -23,13 +23,13 @@ class SpecificationListTest : ShouldSpec({
         documentName = "Ведомость спецификаций",
         rows = listOf(
             SpecificationListRow(
-                section = SpecificationSection.ASSEMBLY,
+                section = SpecificationListSection.ASSEMBLY,
                 designation = "СБ.01",
                 name = "Узел",
                 parents = listOf(SpecificationListParent("ИЗД.00", 1.0), SpecificationListParent("СБ.02", 2.0)),
             ),
             SpecificationListRow(
-                section = SpecificationSection.KIT,
+                section = SpecificationListSection.KIT,
                 designation = "КМ.01",
                 name = "Комплект",
                 parents = emptyList(),

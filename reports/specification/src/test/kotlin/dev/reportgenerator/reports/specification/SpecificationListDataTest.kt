@@ -9,6 +9,9 @@ import dev.reportgenerator.domain.PdmNode
 import dev.reportgenerator.domain.PdmNodeId
 import dev.reportgenerator.domain.PdmNodeKind
 import dev.reportgenerator.domain.Quantity
+import dev.reportgenerator.domain.ReplacementGroup
+import dev.reportgenerator.domain.ReplacementType
+import dev.reportgenerator.domain.ReplacementVariant
 import dev.reportgenerator.domain.Usage
 import dev.reportgenerator.template.DataValue
 import io.kotest.assertions.throwables.shouldThrow
@@ -29,7 +32,7 @@ class SpecificationListDataTest : ShouldSpec({
         kind = PdmNodeKind.Specification,
         attributes = mapOf(
             AttributeKey.Designation to AttributeValue.Text(designation),
-            AttributeKey.Name to AttributeValue.Text("Спецификация $designation"),
+            AttributeKey.Name to AttributeValue.Text("Узел $designation"),
         ),
     )
 
@@ -38,7 +41,7 @@ class SpecificationListDataTest : ShouldSpec({
         id = PdmNodeId(nextId++),
         kind = PdmNodeKind.OperationalDocumentsList,
         attributes = buildMap {
-            put(AttributeKey.Designation, AttributeValue.Empty)
+            put(AttributeKey.Designation, AttributeValue.Text("ВЕД.${code ?: "БЕЗ-КОДА"}"))
             put(AttributeKey.Name, AttributeValue.Text("Ведомость"))
             if (code != null) put(AttributeKey.DocumentCode, AttributeValue.Text(code))
         },
@@ -51,6 +54,7 @@ class SpecificationListDataTest : ShouldSpec({
         vararg usages: Usage,
         spec: Boolean = true,
         extra: List<Usage> = emptyList(),
+        replacements: List<ReplacementGroup> = emptyList(),
     ) = PdmNode(
         id = PdmNodeId(nextId++),
         kind = kind,
@@ -63,6 +67,7 @@ class SpecificationListDataTest : ShouldSpec({
             addAll(extra)
             addAll(usages)
         },
+        replacements = replacements,
     )
 
     fun part(designation: String) = PdmNode(
@@ -74,8 +79,9 @@ class SpecificationListDataTest : ShouldSpec({
         ),
     )
 
-    fun link(target: PdmNode, quantity: Double) = CompositionUsage(
+    fun link(target: PdmNode, quantity: Double, linkId: Int? = null) = CompositionUsage(
         target = target,
+        linkId = linkId,
         position = Field.Missing,
         quantity = Quantity.Exact(quantity),
         unit = Field.Missing,
@@ -108,7 +114,7 @@ class SpecificationListDataTest : ShouldSpec({
         val kept = unit(PdmNodeKind.Assembly, "СБ.04")
         val data = root(link(skipped, 1.0), link(kept, 1.0)).toSpecificationListData()
 
-        data.rows.map { it.designation } shouldContainExactly listOf("СБ.04")
+        data.rows.map { it.designation } shouldContainExactly listOf("ИЗД.00", "СБ.04", "ВЕД.ВС")
     }
 
     should("keep a node whose operational documents list has another code, or no code") {
@@ -116,7 +122,7 @@ class SpecificationListDataTest : ShouldSpec({
         val noCode = unit(PdmNodeKind.Assembly, "СБ.02", extra = listOf(DocumentUsage(target = operationalList(null))))
         val data = root(link(other, 1.0), link(noCode, 1.0)).toSpecificationListData()
 
-        data.rows.map { it.designation } shouldContainExactly listOf("СБ.01", "СБ.02")
+        data.rows.map { it.designation } shouldContainExactly listOf("ИЗД.00", "СБ.01", "СБ.02")
     }
 
     should("list an object with several parents on one row, one parent line per link") {
@@ -139,13 +145,57 @@ class SpecificationListDataTest : ShouldSpec({
         rowOf(data, "СБ.03").total!! shouldBe (4.5 plusOrMinus 1e-9)
     }
 
+    should("multiply quantities along the whole path for the total") {
+        val leaf = unit(PdmNodeKind.Assembly, "СБ.02")
+        val parent = unit(PdmNodeKind.Assembly, "СБ.01", link(leaf, 3.0))
+        val data = root(link(parent, 2.0)).toSpecificationListData()
+
+        rowOf(data, "СБ.01").total shouldBe 2.0
+        rowOf(data, "СБ.02").parents.single().quantity shouldBe 3.0
+        rowOf(data, "СБ.02").total shouldBe 6.0
+    }
+
+    should("move permissible replacement quantities to notes and clear quantity columns") {
+        val basic = unit(PdmNodeKind.Assembly, "СБ.10")
+        val replacement = unit(PdmNodeKind.Assembly, "СБ.20")
+        val group = ReplacementGroup(
+            id = 1,
+            name = null,
+            type = ReplacementType.Permissible,
+            variants = listOf(
+                ReplacementVariant(1, null, basic = true, linkIds = listOf(101), inCurrentConfiguration = true),
+                ReplacementVariant(2, null, basic = false, linkIds = listOf(102), inCurrentConfiguration = true),
+            ),
+            inCurrentConfiguration = true,
+        )
+        val parent = unit(
+            PdmNodeKind.Assembly,
+            "СБ.01",
+            link(basic, 1.0, 101),
+            link(replacement, 1.0, 102),
+            replacements = listOf(group),
+        )
+        val data = root(link(parent, 1.0)).toSpecificationListData()
+
+        rowOf(data, "СБ.10").apply {
+            parents.single().quantity shouldBe null
+            total shouldBe null
+            notes shouldBe "1 шт. Допуск.замена на СБ.20"
+        }
+        rowOf(data, "СБ.20").apply {
+            parents.single().quantity shouldBe null
+            total shouldBe null
+            notes shouldBe "1 шт. Взамен на СБ.10"
+        }
+    }
+
     should("take the root's specification as the parent of the objects at the first level") {
         val child = unit(PdmNodeKind.Assembly, "СБ.01")
         val data = root(link(child, 1.0), designation = "ИЗД.001.000", specDesignation = "ИЗД.00 СП")
             .toSpecificationListData()
 
         rowOf(data, "СБ.01").parents.map { it.designation } shouldContainExactly listOf("ИЗД.00 СП")
-        data.documentDesignation shouldBe "ИЗД.001.000"
+        data.documentDesignation shouldBe "ИЗД.001.000 ВС"
     }
 
     should("skip an object without a specification as a row, but walk its children") {
@@ -154,10 +204,10 @@ class SpecificationListDataTest : ShouldSpec({
         val noSpec = unit(PdmNodeKind.Assembly, "СБ.НС", link(child, 1.0), spec = false)
         val data = root(link(noSpec, 1.0)).toSpecificationListData()
 
-        data.rows.map { it.designation } shouldContainExactly listOf("СБ.01", "СБ.02")
+        data.rows.map { it.designation } shouldContainExactly listOf("ИЗД.00", "СБ.01", "СБ.02")
         // the object without a specification is not a parent in the cells: the child gets no parent from it
         rowOf(data, "СБ.01").parents.shouldBeEmpty()
-        rowOf(data, "СБ.01").total shouldBe null
+        rowOf(data, "СБ.01").total shouldBe 1.0
         rowOf(data, "СБ.02").parents.map { it.designation } shouldContainExactly listOf("СБ.01")
     }
 
@@ -169,24 +219,24 @@ class SpecificationListDataTest : ShouldSpec({
         val data = root(link(kitB, 1.0), link(asmB, 1.0), link(kitA, 1.0), link(asmA, 1.0)).toSpecificationListData()
 
         data.rows.map { it.section } shouldContainExactly listOf(
-            SpecificationSection.ASSEMBLY, SpecificationSection.ASSEMBLY,
-            SpecificationSection.KIT, SpecificationSection.KIT,
+            SpecificationListSection.ASSEMBLY, SpecificationListSection.ASSEMBLY, SpecificationListSection.ASSEMBLY,
+            SpecificationListSection.KIT, SpecificationListSection.KIT,
         )
-        data.rows.filter { it.section == SpecificationSection.ASSEMBLY }.map { it.designation } shouldContainExactly listOf("СБ.01", "СБ.02")
-        data.rows.filter { it.section == SpecificationSection.KIT }.map { it.designation } shouldContainExactly listOf("КМ.01", "КМ.02")
+        data.rows.filter { it.section == SpecificationListSection.ASSEMBLY }.map { it.designation } shouldContainExactly listOf("ИЗД.00", "СБ.01", "СБ.02")
+        data.rows.filter { it.section == SpecificationListSection.KIT }.map { it.designation } shouldContainExactly listOf("КМ.01", "КМ.02")
     }
 
     should("leave the parts out of the rows") {
         val data = root(link(part("АБ.01"), 1.0)).toSpecificationListData()
 
-        data.rows.shouldBeEmpty()
+        data.rows.map { it.designation } shouldContainExactly listOf("ИЗД.00")
     }
 
     should("give one record per row in the order of the sheet, without a number: the engine numbers the lines") {
         val rows = listOf(
-            SpecificationListRow(SpecificationSection.ASSEMBLY, "СБ.01", "Узел 1", emptyList()),
-            SpecificationListRow(SpecificationSection.ASSEMBLY, "СБ.02", "Узел 2", emptyList()),
-            SpecificationListRow(SpecificationSection.KIT, "КМ.01", "Комплект", emptyList()),
+            SpecificationListRow(SpecificationListSection.ASSEMBLY, "СБ.01", "Узел 1", emptyList()),
+            SpecificationListRow(SpecificationListSection.ASSEMBLY, "СБ.02", "Узел 2", emptyList()),
+            SpecificationListRow(SpecificationListSection.KIT, "КМ.01", "Комплект", emptyList()),
         )
         val records = SpecificationListData(documentDesignation = "ИЗД.00 ВС", documentName = "Ведомость", rows = rows)
             .itemRecords()
@@ -211,8 +261,8 @@ class SpecificationListDataTest : ShouldSpec({
     should("make an empty list for a product without any object") {
         val data = root().toSpecificationListData()
 
-        data.rows.shouldBeEmpty()
-        data.itemRecords().shouldBeEmpty()
+        data.rows.map { it.designation } shouldContainExactly listOf("ИЗД.00")
+        data.itemRecords().size shouldBe 1
     }
 
     should("take the customer index of the root, null when it is missing") {

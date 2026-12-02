@@ -123,6 +123,36 @@ blocksets:
         use: signSet
         attach: { self: bottomRight, to: name.bottomLeft }
 
+  continuationInscriptionSet:
+    blocks:
+      - id: changes
+        type: table
+        columns: [7, 10, 23, 15, 10]
+        rows:
+          - { height: 5, cells: [~, ~, ~, ~, ~] }
+          - { height: 5, cells: [~, ~, ~, ~, ~] }
+          - height: 5
+            cells:
+              - { text: "Изм", align: center }
+              - { text: "Лист", align: center }
+              - { text: "№ докум.", align: center }
+              - { text: "Подп.", align: center }
+              - { text: "Дата", align: center }
+      - id: designation
+        type: table
+        columns: [120]
+        rows:
+          - height: 15
+            cells: [{ bind: "${doc.designation}", align: center }]
+        attach: { self: topLeft, to: changes.topRight }
+      - id: sheetNumber
+        type: table
+        columns: [10]
+        rows:
+          - { height: 5, cells: [{ text: "Лист", align: center }] }
+          - { height: 10, cells: [{ bind: "${page.number}", align: center }] }
+        attach: { self: topRight, to: designation.topRight }
+
   bottomLeftTableSet:
     blocks:
       - id: bottomLeftTable
@@ -165,6 +195,12 @@ blocks:
   - id: mainInscription
     use: mainInscriptionSet
     when: first
+    reserves: true
+    attach: { self: bottomRight, to: frame.bottomRight }
+
+  - id: continuationInscription
+    use: continuationInscriptionSet
+    when: rest
     reserves: true
     attach: { self: bottomRight, to: frame.bottomRight }
 
@@ -244,7 +280,7 @@ blocks:
           productCode: { bind: "${item.productCode}", optional: true, style: data }
           supplyDocument: { bind: "${item.supplyDocument}", optional: true, style: data }
           supplier: { bind: "${item.supplier}", optional: true, style: data }
-          inclusion: { bind: "${item.inclusion}", style: data }
+          inclusion: { bind: "${item.inclusion}", optional: true, style: data }
           onProduct: { bind: "${item.onProduct}", optional: true, style: data, format: { pattern: "0.##", locale: ru, rounding: HALF_UP } }
           inKits: { bind: "${item.inKits}", optional: true, style: data, format: { pattern: "0.##", locale: ru, rounding: HALF_UP } }
           adjustment: { bind: "${item.adjustment}", optional: true, style: data, format: { pattern: "0.##", locale: ru, rounding: HALF_UP } }

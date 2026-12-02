@@ -57,7 +57,7 @@ blocksets:
               - {borders: {bottom: thin}}
               - {borders: {bottom: thin}}
               - {borders: {bottom: thin}}
-              - {bind: "${doc.name}", rowSpan: 5, align: center, style: frameText, fontSize: 7}
+              - {bind: "${doc.name}", rowSpan: 5, align: center, style: frameText, fontSize: 4.5}
               - {text: "Лит.", span: 3, align: center}
               - {text: "Лист", align: center}
               - {text: "Листов", align: center}
@@ -174,10 +174,11 @@ blocks:
       # Sections: the assembly units, then the kits (a section without rows makes no group: skipEmpty).
       groupBy:
         field: section
-        order: [ASSEMBLY, KIT]
+        order: [ASSEMBLY, KIT, REFERENCE]
         titles:
-          ASSEMBLY: "Сборочные единицы"
-          KIT: "Комплекты"
+          ASSEMBLY: ""
+          KIT: ""
+          REFERENCE: "ВС-входящих составных частей"
         skipEmpty: true
       columns:
         - {id: number, width: 7, align: center}
