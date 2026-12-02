@@ -188,6 +188,30 @@ class ProductNodeVariantsTest : ShouldSpec({
         data.variants.single().documentation.map { it.designation } shouldBe listOf("ИЗД.001.СБ")
     }
 
+    should("compare detail models as documentation across executions and ignore direct specifications") {
+        fun model(id: Int) = DocumentUsage(PdmNode(
+            id = PdmNodeId(id),
+            kind = PdmNodeKind.Unmapped("3D-модель детали"),
+            attributes = mapOf(
+                AttributeKey.Designation to AttributeValue.Text("МОД.$id"),
+                AttributeKey.Name to AttributeValue.Text("Модель $id"),
+            ),
+        ))
+        fun partWithModel(id: Int) = part(id).copy(usages = listOf(model(id + 100)))
+        val specification = DocumentUsage(part(50).copy(kind = PdmNodeKind.Specification))
+        val root = withVariants(
+            execution("ИЗД.001", link(partWithModel(2), 1.0), specification),
+            execution("ИЗД.001-02", link(part(2), 1.0), model(102), link(partWithModel(3), 1.0)),
+        )
+
+        val data = root.toSpecificationData()
+
+        data.documentation.map { it.designation } shouldBe listOf("МОД.102")
+        val variant = data.variants.single()
+        variant.designation shouldBe "ИЗД.001-02"
+        variant.documentation.map { it.designation } shouldBe listOf("МОД.103")
+    }
+
     should("keep any common document in the main part and order unique documents in the execution blocks by code") {
         fun doc(id: Int, kind: PdmNodeKind, code: String): DocumentUsage {
             val target = part(id)
@@ -195,7 +219,7 @@ class ProductNodeVariantsTest : ShouldSpec({
                 target.copy(kind = kind, attributes = target.attributes + (AttributeKey.DocumentCode to AttributeValue.Text(code))),
             )
         }
-        val common = doc(50, PdmNodeKind.Specification, "ВС")
+        val common = doc(50, PdmNodeKind.Unmapped("Ведомость"), "ВС")
         val root = withVariants(
             execution("ИЗД.001", common, doc(51, PdmNodeKind.DetailDrawing, "ЧД")),
             execution("ИЗД.001-02", common, doc(52, PdmNodeKind.Unmapped("Инструкция"), "ИМ"), doc(53, PdmNodeKind.AssemblyDrawing, "СБ")),

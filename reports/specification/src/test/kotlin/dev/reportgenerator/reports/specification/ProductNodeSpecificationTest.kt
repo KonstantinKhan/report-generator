@@ -621,7 +621,7 @@ class ProductNodeSpecificationTest : ShouldSpec({
         data.documentation shouldBe emptyList()
     }
 
-    should("include every direct document regardless of type without taking documents from the composition") {
+    should("exclude direct specifications but keep all other direct documents") {
         val nestedDrawing = document(node(7, kind = PdmNodeKind.DetailDrawing))
         val data = root(
             document(node(2, kind = PdmNodeKind.Specification)),
@@ -631,7 +631,32 @@ class ProductNodeSpecificationTest : ShouldSpec({
             composition(node(6, usages = listOf(nestedDrawing))),
         ).toSpecificationData()
 
-        data.documentation.map { it.designation } shouldBe listOf("АБ.2", "АБ.3", "АБ.4", "АБ.5")
+        data.documentation.map { it.designation } shouldBe listOf("АБ.3", "АБ.4", "АБ.5")
+    }
+
+    should("include every directly composed part's 3D models once, and only at the first level") {
+        val modelKind = PdmNodeKind.Unmapped("3D-модель детали")
+        val repeatedModel = node(20, kind = modelKind)
+        val part = node(2, usages = listOf(
+            document(repeatedModel),
+            document(node(21, kind = modelKind)),
+            document(node(26, kind = PdmNodeKind.Unmapped("3D-модель сборки"))),
+        ))
+        val otherPart = node(4, usages = listOf(document(repeatedModel), document(node(22, kind = modelKind))))
+        val nestedPart = node(6, usages = listOf(document(node(24, kind = modelKind))))
+        val nestedAssembly = node(5, kind = PdmNodeKind.Assembly, usages = listOf(
+            document(node(23, kind = modelKind)),
+            composition(nestedPart),
+        ))
+        val data = root(
+            document(node(3, kind = modelKind)),
+            document(repeatedModel),
+            composition(part),
+            composition(otherPart),
+            composition(nestedAssembly),
+        ).toSpecificationData()
+
+        data.documentation.map { it.designation } shouldBe listOf("АБ.20", "АБ.21", "АБ.22", "АБ.3")
     }
 
     should("omit a document without both labels and use the designation when only the name is missing") {

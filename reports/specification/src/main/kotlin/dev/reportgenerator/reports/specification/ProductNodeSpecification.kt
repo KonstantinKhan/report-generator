@@ -8,6 +8,7 @@ import dev.reportgenerator.domain.Field
 import dev.reportgenerator.domain.LinkAttributeKey
 import dev.reportgenerator.domain.MadeFromUsage
 import dev.reportgenerator.domain.PdmNode
+import dev.reportgenerator.domain.PdmNodeId
 import dev.reportgenerator.domain.PdmNodeKind
 import dev.reportgenerator.domain.Quantity
 import dev.reportgenerator.domain.VariantUsage
@@ -18,7 +19,8 @@ import dev.reportgenerator.reports.specification.SpecificationOrder.sortedByMate
 import dev.reportgenerator.reports.specification.SpecificationOrder.sortedByStandard
 
 // Converts the product structure of the root node into the specification data. Composition usages are assigned to
-// sections by kind. Assembly documentation takes direct document usages regardless of the document kind.
+// sections by kind. Assembly documentation takes direct document usages except specifications, and detail 3D models from
+// documents of directly composed parts.
 // The position from Loodsman is only shown, except for kits, which are sorted by position.
 //
 // Kits (комплекты): a kit with the purpose («Назначение комплекта», link attribute) is not an item of any section, it
@@ -158,9 +160,7 @@ internal fun CompositionUsage.isShown(documentSets: Boolean): Boolean = kitPurpo
 // the purpose is a note, so it does not take part in the comparison of the executions.
 private fun PdmNode.specificationKeys(): Set<ItemKey> =
     usages.filterIsInstance<CompositionUsage>().filter { it.isShown(documentSets = true) }.mapTo(HashSet()) { it.itemKey() } +
-        usages.filterIsInstance<DocumentUsage>()
-            .filter { if (kind == PdmNodeKind.Assembly) it.target.documentationLabel() != null else it.isSpecificationDocument() }
-            .mapTo(HashSet()) { it.itemKey() }
+        documentationUsages().mapTo(HashSet()) { it.itemKey() }
 
 // Purpose of a kit or a document set (link attribute «Назначение комплекта», the same for both kinds): the text of the
 // attribute, null for any other usage, a kit or a document set without the purpose, or a blank purpose.
@@ -221,11 +221,28 @@ internal fun DocumentUsage.isSpecificationDocument(): Boolean = target.kind == P
 
 internal val documentationOrder: Comparator<DocumentationItem> = compareBy { it.designation ?: it.name }
 
+// Kept by the default PDM mapping without making this type mandatory in server metadata.
+private val partModelKind = PdmNodeKind.Unmapped("3D-модель детали")
+
+private fun PdmNode.documentationUsages(): List<DocumentUsage> {
+    val directDocuments = usages.filterIsInstance<DocumentUsage>()
+    if (kind != PdmNodeKind.Assembly) return directDocuments.filter { it.isSpecificationDocument() }
+
+    val partModels = usages.filterIsInstance<CompositionUsage>()
+        .filter { it.target.kind == PdmNodeKind.Part }
+        .flatMap { part -> part.target.usages.filterIsInstance<DocumentUsage>() }
+        .filter { it.target.kind == partModelKind }
+    val modelIds = HashSet<PdmNodeId>()
+    return (directDocuments.filter { it.target.kind != PdmNodeKind.Specification } + partModels).filter { usage ->
+        val document = usage.target
+        document.documentationLabel() != null && (document.kind != partModelKind || modelIds.add(document.id))
+    }
+}
+
 private fun PdmNode.documentationRows(keep: (ItemKey) -> Boolean): List<DocumentationItem> {
-    val documents = usages.filterIsInstance<DocumentUsage>().filter { keep(it.itemKey()) }
+    val documents = documentationUsages().filter { keep(it.itemKey()) }
     if (kind != PdmNodeKind.Assembly) {
-        return documents.filter { it.isSpecificationDocument() }
-            .map { it.target.toDocumentationItem() }
+        return documents.map { it.target.toDocumentationItem() }
             .sortedWith(documentationOrder)
     }
 

@@ -345,7 +345,33 @@ class SpecificationPipelineTest : ShouldSpec({
             edges = (2..5).map { ParityEdge(1, it, link = DOCUMENT_LINK) },
         )
 
-        actual.documentation.map { it.designation } shouldBe listOf("АБ.003", "АБ.004", "АБ.002", "АБ.001 СП")
+        actual.documentation.map { it.designation } shouldBe listOf("АБ.003", "АБ.004", "АБ.002")
+    }
+
+    should("exclude direct specifications and include first-level part 3D models using the default unmapped mapping") {
+        val actual = loadPipeline(
+            objects = listOf(
+                ParityObj(1, "Сборочная единица", "АБ.001", mapOf("Наименование" to "Корпус")),
+                ParityObj(2, "Деталь", "АБ.002", mapOf("Наименование" to "Вал")),
+                ParityObj(3, "3D-модель детали", "АБ.003", mapOf(DOCUMENT_CODE_ATTRIBUTE to "МД")),
+                ParityObj(4, "Спецификация", "АБ.004", mapOf("Наименование" to "Документ исключается")),
+                ParityObj(5, "Инструкция", "АБ.005", mapOf(DOCUMENT_CODE_ATTRIBUTE to "ИМ")),
+                ParityObj(6, "Чертеж детали", "АБ.006", mapOf("Формат" to "А4")),
+                ParityObj(7, "3D-модель детали", "АБ.007", mapOf(DOCUMENT_CODE_ATTRIBUTE to "ЧД")),
+            ),
+            edges = listOf(
+                ParityEdge(1, 2, min = 1.0, max = 1.0),
+                ParityEdge(2, 3, link = DOCUMENT_LINK),
+                ParityEdge(1, 4, link = DOCUMENT_LINK),
+                ParityEdge(1, 5, link = DOCUMENT_LINK),
+                ParityEdge(2, 6, link = DOCUMENT_LINK),
+                ParityEdge(2, 7, link = DOCUMENT_LINK),
+                ParityEdge(1, 7, link = DOCUMENT_LINK),
+            ),
+        )
+
+        actual.documentation.map { it.designation } shouldBe listOf("АБ.003", "АБ.007", "АБ.005")
+        actual.parts.single().format shouldBe "А4"
     }
 
     should("match document of the Сборочный чертеж type with the exact name from mapping") {
