@@ -135,6 +135,7 @@ fun PdmNode.toPurchasedItemsData(): PurchasedItemsData {
             ?: "${designation}ВП",
         documentName = name,
         companyName = text(AttributeKey.CompanyName),
+        customerIndex = text(AttributeKey.CustomerIndex),
         developedBy = text(AttributeKey.DevelopedBy),
         primaryApplicability = text(AttributeKey.PrimaryApplicability),
         version = (version as? Field.Value)?.value,

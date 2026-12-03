@@ -14,6 +14,30 @@ import kotlin.test.assertTrue
 
 class PurchasedItemsLayoutTest {
     @Test
+    fun `customer representative block is optional and only appears on first sheet`() {
+        val fonts = DefaultFontRegistry.load()
+        val data = PurchasedItemsData(
+            documentDesignation = "ИЗД.001 ВП", documentName = "Редуктор", customerIndex = "ИНД-7",
+            rows = (1..38).map { n -> PurchasedItemRow(
+                itemId = n, group = PurchasedItemGroup.BOLT, name = "Болт М8x$n",
+                inclusion = "ИЗД.001", unit = "pcs", quantityOnProduct = BigDecimal.ONE,
+                quantityInKits = BigDecimal.ZERO, quantityAdjustment = BigDecimal.ZERO,
+            ) },
+        )
+        fun pages(customerRepresentative: Boolean) = layOutStandaloneTemplate(
+            purchasedItemsReport(data, customerRepresentative),
+            PdfBoxTextMeasurer(fonts.registry, fonts::resolve), fonts::resolve,
+        ).pages
+
+        val withRepresentative = pages(customerRepresentative = true)
+        assertEquals(2, withRepresentative.size)
+        assertTrue(withRepresentative.first().elements.filterIsInstance<PositionedText>().any { it.text == "ИНД-7" })
+        assertTrue(withRepresentative.last().elements.filterIsInstance<PositionedText>().none { it.text == "ИНД-7" })
+        val withoutRepresentative = pages(customerRepresentative = false)
+        assertTrue(withoutRepresentative.flatMap { it.elements }.filterIsInstance<PositionedText>().none { it.text == "ИНД-7" })
+    }
+
+    @Test
     fun `form 5 and continuation have continuous grid numbers and correct sheet fields`() {
         val fonts = DefaultFontRegistry.load()
         val data = PurchasedItemsData(

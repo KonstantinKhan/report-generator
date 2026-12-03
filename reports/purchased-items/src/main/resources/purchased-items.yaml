@@ -193,6 +193,15 @@ blocks:
     thickness: thick
     size: { width: 395, height: 287 }
     attach: { self: topLeft, to: sheet.contentTopLeft }
+  - id: mainTitleRight
+    type: table
+    when: first
+    reserves: true
+    columns: [14, 53, 53]
+    rows:
+      - { height: 14, cells: [~, ~, ~] }
+      - { height: 8, cells: [{ bind: "${doc.customerIndex}", optional: true, span: 3, align: center, fontSize: 12.76 }] }
+    attach: { self: bottomRight, to: frame.bottomRight, offset: { x: 0, y: -40 } }
   - id: mainInscription
     use: mainInscriptionSet
     when: first

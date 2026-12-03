@@ -22,12 +22,15 @@ private val template: Template by lazy {
     TemplateLoader.load(yaml, Styles.named.keys)
 }
 
-fun purchasedItemsReport(data: PurchasedItemsData): IrDocument {
+fun purchasedItemsReport(data: PurchasedItemsData, customerRepresentative: Boolean = false): IrDocument {
+    val reportTemplate = if (customerRepresentative) template else template.copy(
+        blocks = template.blocks.filterNot { it.id == "mainTitleRight" },
+    )
     val context = data.toDataContext()
-    val index = template.blocks.indexOfFirst { it is FlowBlock && it.table != null }
+    val index = reportTemplate.blocks.indexOfFirst { it is FlowBlock && it.table != null }
     require(index >= 0) { "purchased-items.yaml has no flow table" }
-    val flow = (template.blocks[index] as FlowBlock).table!!
-    val first = TemplateResolver.resolve(template, PageKind.FIRST)
+    val flow = (reportTemplate.blocks[index] as FlowBlock).table!!
+    val first = TemplateResolver.resolve(reportTemplate, PageKind.FIRST)
     val margins = template.sheet.margins
     val body = FlowTables.build(flow, context.schema, data.itemRecords(), "blocks[$index].table")
     val nameColumn = body.columns.indexOfFirst { it.id == "name" }
@@ -47,7 +50,7 @@ fun purchasedItemsReport(data: PurchasedItemsData): IrDocument {
             format = first.sheet.format,
             margins = Insets(margins.top.mm, margins.right.mm, margins.bottom.mm, margins.left.mm),
             dataContext = context,
-            staticTemplate = template,
+            staticTemplate = reportTemplate,
             bindStaticSlots = false,
         ),
         listOf(body.copy(content = body.content.map { element ->

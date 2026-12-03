@@ -10,6 +10,7 @@ fun PurchasedItemsData.toDataContext(): DataContext = dataContext {
         string("designation", documentDesignation)
         string("name", documentName)
         string("companyName", companyName)
+        string("customerIndex", customerIndex)
         string("developedBy", developedBy)
         string("primaryApplicability", primaryApplicability)
         string("state", state)
