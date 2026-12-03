@@ -21,6 +21,7 @@ fun purchasedItemsQuery(rootId: PdmNodeId, maxDepth: Int = 32): StructureQuery =
         AttributeKey.Designation,
         AttributeKey.StandardDesignation,
         AttributeKey.Name,
+        AttributeKey.CustomerIndex,
         AttributeKey.CompanyName,
         AttributeKey.SourceReceipt,
         AttributeKey.ProductCode,

@@ -35,6 +35,7 @@ data class PurchasedItemsData(
     val documentDesignation: String,
     val documentName: String,
     val companyName: String? = null,
+    val customerIndex: String? = null,
     val developedBy: String? = null,
     val primaryApplicability: String? = null,
     val version: String? = null,

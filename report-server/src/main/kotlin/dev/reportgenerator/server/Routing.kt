@@ -268,10 +268,14 @@ fun Application.reportServerModule(
                 call.respond(HttpStatusCode.BadRequest, ErrorResponse("format must be pdf, svg or both"))
                 return@post
             }
+            val customerRepresentative = call.request.queryParameters["customerRepresentative"]
+                ?.toBooleanStrictOrNull() ?: false
             val id = UUID.randomUUID().toString()
             val structure = structureClient.loadPurchasedItemsStructure(PdmNodeId(versionId))
             val files = withContext(Dispatchers.IO) {
-                val document = purchasedItemsReport(structure.toPurchasedItemsData())
+                val document = purchasedItemsReport(
+                    structure.toPurchasedItemsData(), customerRepresentative = customerRepresentative,
+                )
                 val laidOut = layOutStandaloneTemplate(document, textMeasurer, fonts::resolve)
                 outputDir.mkdirs()
                 val pdf = if (outputFormat != ReportOutputFormat.SVG) {
