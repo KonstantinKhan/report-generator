@@ -21,20 +21,20 @@ blocksets:
     blocks:
       - id: parameters
         type: table
-        columns: [5, 5, 5, 17, 18]
+        columns: [5, 5, 5, 15, 20]
         rows:
           - height: 5
             cells:
               - { text: "Лит.", span: 3, align: center }
-              - { text: "Масса", align: center }
-              - { text: "Масштаб", align: center }
+              - { text: "Лист", align: center }
+              - { text: "Листов", align: center }
           - height: 5
             cells:
               - ~
               - ~
               - ~
-              - ~
-              - ~
+              - { bind: "${page.number}", align: center }
+              - { bind: "${page.total}", align: center }
 
   nameSet:
     blocks:
@@ -44,10 +44,11 @@ blocksets:
         rows:
           - height: 12
             cells:
-              - { bind: "${doc.name}", align: center }
+              # Standalone static blocks take points: 12.76 pt = 4.5 mm.
+              - { bind: "${doc.name}", align: center, fontSize: 12.76 }
           - height: 13
             cells:
-              - { text: "Ведомость покупных изделий", align: center }
+              - { text: "Ведомость покупных изделий", align: center, fontSize: 12.76 }
 
   designationSet:
     blocks:
@@ -57,7 +58,7 @@ blocksets:
         rows:
           - height: 15
             cells:
-              - { bind: "${doc.designation}", align: center }
+              - { bind: "${doc.designation}", align: center, fontSize: 19.84 }
 
   signSet:
     blocks:
@@ -123,6 +124,36 @@ blocksets:
         use: signSet
         attach: { self: bottomRight, to: name.bottomLeft }
 
+  continuationInscriptionSet:
+    blocks:
+      - id: changes
+        type: table
+        columns: [7, 10, 23, 15, 10]
+        rows:
+          - { height: 5, cells: [~, ~, ~, ~, ~] }
+          - { height: 5, cells: [~, ~, ~, ~, ~] }
+          - height: 5
+            cells:
+              - { text: "Изм", align: center }
+              - { text: "Лист", align: center }
+              - { text: "№ докум.", align: center }
+              - { text: "Подп.", align: center }
+              - { text: "Дата", align: center }
+      - id: designation
+        type: table
+        columns: [120]
+        rows:
+          - height: 15
+            cells: [{ bind: "${doc.designation}", align: center, fontSize: 19.84 }]
+        attach: { self: topLeft, to: changes.topRight }
+      - id: sheetNumber
+        type: table
+        columns: [10]
+        rows:
+          - { height: 5, cells: [{ text: "Лист", align: center }] }
+          - { height: 10, cells: [{ bind: "${page.number}", align: center }] }
+        attach: { self: topRight, to: designation.topRight }
+
   bottomLeftTableSet:
     blocks:
       - id: bottomLeftTable
@@ -168,6 +199,12 @@ blocks:
     reserves: true
     attach: { self: bottomRight, to: frame.bottomRight }
 
+  - id: continuationInscription
+    use: continuationInscriptionSet
+    when: rest
+    reserves: true
+    attach: { self: bottomRight, to: frame.bottomRight }
+
   - id: bottomLeftTable
     use: bottomLeftTableSet
     attach: { self: bottomRight, to: frame.bottomLeft }
@@ -176,16 +213,26 @@ blocks:
     use: topLeftTableSet
     attach: { self: topRight, to: frame.topLeft }
 
+  - id: belowFrame
+    type: table
+    borders: none
+    columns: [10, 40, 25, 30, 15]
+    rows:
+      - height: 5
+        cells: [~, { text: "Копировал", align: center }, ~, { text: "Формат А3", align: center }, ~]
+    attach: { self: bottomRight, to: sheet.bottomRight }
+
   - id: content
     type: flow
     table:
       rowHeight: 8
       fill: blank
       remainder: gap
+      lines: { start: 1, scope: table, fill: true, structural: true }
       keep: { titleChain: true }
       styles:
-        head: { base: tableHeader, size: 7 }
-        small: { base: tableHeader, size: 4.5 }
+        head: { base: tableHeader, size: 3.5 }
+        small: { base: tableHeader, size: 3.5 }
         data: tableText
         group: { base: groupHeader, underline: true }
       groupBy:
@@ -202,10 +249,7 @@ blocks:
           DOCUMENT_REFERENCE: "Ведомость покупных изделий составных частей"
         skipEmpty: true
       groupTitle: { column: name, style: group, spacerBefore: 1, spacerAfter: 1 }
-      sortBy:
-        - { field: selectionRank, order: asc }
-        - { field: name, order: asc }
-        - { field: inclusion, order: asc }
+      # The adapter keeps each item's occurrences and its final total adjacent.
       columns:
         - { id: n, width: 7, align: center }
         - { id: name, width: 60 }
@@ -240,11 +284,11 @@ blocks:
       row:
         cells:
           n: { bind: "${line.number}", style: data }
-          name: { bind: "${item.name}", style: data }
+          name: { bind: "${item.name}", optional: true, style: data, keepNormativeReference: true }
           productCode: { bind: "${item.productCode}", optional: true, style: data }
           supplyDocument: { bind: "${item.supplyDocument}", optional: true, style: data }
           supplier: { bind: "${item.supplier}", optional: true, style: data }
-          inclusion: { bind: "${item.inclusion}", style: data }
+          inclusion: { bind: "${item.inclusion}", optional: true, style: data }
           onProduct: { bind: "${item.onProduct}", optional: true, style: data, format: { pattern: "0.##", locale: ru, rounding: HALF_UP } }
           inKits: { bind: "${item.inKits}", optional: true, style: data, format: { pattern: "0.##", locale: ru, rounding: HALF_UP } }
           adjustment: { bind: "${item.adjustment}", optional: true, style: data, format: { pattern: "0.##", locale: ru, rounding: HALF_UP } }
