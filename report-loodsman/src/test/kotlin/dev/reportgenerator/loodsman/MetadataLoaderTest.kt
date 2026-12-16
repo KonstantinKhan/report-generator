@@ -55,6 +55,28 @@ private fun loodsmanApi(metaHandler: MockRequestHandler): LoodsmanApi {
 
 class MetadataLoaderTest : ShouldSpec({
 
+    should("load distinct link types from the extended endpoint when the standard endpoint fails") {
+        val api = loodsmanApi { request ->
+            when (request.url.encodedPath) {
+                VERSION_PATH -> respond(VERSION_JSON, HttpStatusCode.OK, JSON_HEADERS)
+                TYPE_LIST_PATH -> respond(TYPE_LIST_JSON, HttpStatusCode.OK, JSON_HEADERS)
+                ATTRIBUTE_LIST_PATH -> respond(ATTRIBUTE_LIST_JSON, HttpStatusCode.OK, JSON_HEADERS)
+                TYPES_LINKS_PATH -> respond(TYPES_LINKS_JSON, HttpStatusCode.OK, JSON_HEADERS)
+                LINK_LIST_PATH -> respond("failure", HttpStatusCode.InternalServerError, JSON_HEADERS)
+                "/api/v4/MetaData/get-link-list-ex" -> respond(
+                    """[{"linkTypeId":10,"linkTypeName":"Состав","linkTypeKind":0},""" +
+                        """{"linkTypeId":10,"linkTypeName":"Состав","linkTypeKind":0},""" +
+                        """{"linkTypeId":11,"linkTypeName":"Документы","linkTypeKind":1}]""",
+                    HttpStatusCode.OK, JSON_HEADERS,
+                )
+                else -> error("Unexpected request")
+            }
+        }
+        MetadataLoader.load(api).linkTypes shouldBe listOf(
+            LinkTypeInfo(10, "Состав", false), LinkTypeInfo(11, "Документы", true)
+        )
+    }
+
     should("load snapshot with all link types marked horizontal by type, object types, attribute names, type links and cache version") {
         val api = loodsmanApi { request ->
             when (request.url.encodedPath) {

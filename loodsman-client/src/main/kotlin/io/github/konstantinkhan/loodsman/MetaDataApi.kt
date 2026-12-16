@@ -1,6 +1,7 @@
 package io.github.konstantinkhan.loodsman
 
 import io.github.konstantinkhan.loodsman.dto.GetLinkListOutputDto
+import io.github.konstantinkhan.loodsman.dto.LinkListExtendedDto
 import io.github.konstantinkhan.loodsman.dto.TypeListOutputDto
 import io.github.konstantinkhan.loodsman.dto.V3_GetAttributeList2OutputDto
 import io.ktor.client.plugins.timeout
@@ -25,6 +26,11 @@ class MetaDataApi internal constructor(
 
     suspend fun linkList(): List<GetLinkListOutputDto> =
         http.get("$blockBaseUrl/get-link-list") {
+            timeout { requestTimeoutMillis = DEFAULT_REQUEST_TIMEOUT_MS }
+        }
+
+    suspend fun extendedLinkList(): List<LinkListExtendedDto> =
+        http.get("$blockBaseUrl/get-link-list-ex") {
             timeout { requestTimeoutMillis = DEFAULT_REQUEST_TIMEOUT_MS }
         }
 

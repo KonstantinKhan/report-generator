@@ -4,6 +4,9 @@ import dev.reportgenerator.geometry.Insets
 import dev.reportgenerator.geometry.mm
 import dev.reportgenerator.ir.FlowTables
 import dev.reportgenerator.ir.IrDocument
+import dev.reportgenerator.ir.IrGroup
+import dev.reportgenerator.ir.IrRow
+import dev.reportgenerator.ir.IrTotalRow
 import dev.reportgenerator.ir.PageSetup
 import dev.reportgenerator.ir.Styles
 import dev.reportgenerator.template.FlowBlock
@@ -26,6 +29,28 @@ fun purchasedItemsReport(data: PurchasedItemsData): IrDocument {
     val flow = (template.blocks[index] as FlowBlock).table!!
     val first = TemplateResolver.resolve(template, PageKind.FIRST)
     val margins = template.sheet.margins
+    val body = FlowTables.build(flow, context.schema, data.itemRecords(), "blocks[$index].table")
+    val nameColumn = body.columns.indexOfFirst { it.id == "name" }
+    val totalColumn = body.columns.indexOfFirst { it.id == "total" }
+    fun attachTotals(rows: List<IrRow>): List<IrRow> {
+        val inclusion = body.columns.indexOfFirst { it.id == "inclusion" }
+        val result = mutableListOf<IrRow>()
+        for (row in rows) {
+            if (row.cells[nameColumn].text.isEmpty() && row.cells[inclusion].text.isEmpty() &&
+                row.cells[totalColumn].text.isNotEmpty()) {
+                val previous = result.removeLast()
+                val cells = previous.cells.mapIndexed { column, cell ->
+                    if (column == totalColumn) cell.copy(style = cell.style.copy(underline = true)) else cell
+                }
+                result += previous.copy(cells = cells, footer = listOf(IrTotalRow(row.cells)))
+            } else result += row
+        }
+        return result.mapIndexed { index, row ->
+            val next = result.getOrNull(index + 1)
+            if (next == null || next.cells[nameColumn].text.isEmpty()) row
+            else row.copy(footer = row.footer + IrTotalRow(row.cells.map { it.copy(text = "") }))
+        }
+    }
     return IrDocument(
         PageSetup(
             format = first.sheet.format,
@@ -34,7 +59,9 @@ fun purchasedItemsReport(data: PurchasedItemsData): IrDocument {
             staticTemplate = template,
             bindStaticSlots = false,
         ),
-        listOf(FlowTables.build(flow, context.schema, data.itemRecords(), "blocks[$index].table")),
+        listOf(body.copy(content = body.content.map { element ->
+            if (element is IrGroup) element.copy(rows = attachTotals(element.rows)) else element
+        })),
     )
 }
 

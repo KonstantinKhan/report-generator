@@ -30,6 +30,7 @@ sealed interface AttributeKey {
 
     // Код документа (ведомость эксплуатационных документов: «ВС» — ведомость спецификаций).
     data object DocumentCode : AttributeKey
+    data object Note : AttributeKey
     data object SourceReceipt : AttributeKey
     data object ProductCode : AttributeKey
     data object AlternativeProductCode : AttributeKey

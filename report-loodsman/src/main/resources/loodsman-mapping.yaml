@@ -12,6 +12,7 @@ kinds:
   Форма материала: MATERIAL_FORM
   Комплект документов: DOCUMENT_SET
   Ведомость эксплуатационных документов: OPERATIONAL_DOCUMENTS_LIST
+  Ведомость: OPERATIONAL_DOCUMENTS_LIST
 
 relations:
   - link: "Состоит из ..."
@@ -19,6 +20,7 @@ relations:
     from:
       - Сборочная единица
       - Комплект
+      - Комплекс
   - link: "Документы"
     as: DOCUMENT
     from:
@@ -48,6 +50,10 @@ requiredRelations:
 attributes:
   designation:
     name: Обозначение
+  note:
+    byKind:
+      SPECIFICATION: Примечание
+    optional: true
   customerIndex:
     name: Индекс заказчика
     # Не на всех серверах Loodsman есть этот атрибут: если его нет, проверка не падает, атрибут не запрашивается.
@@ -64,6 +70,7 @@ attributes:
   name:
     name: Наименование
     byKind:
+      SPECIFICATION: Наименование изделия
       OPERATIONAL_DOCUMENTS_LIST: Наименование изделия
   mass:
     name: Масса

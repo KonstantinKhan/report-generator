@@ -246,7 +246,7 @@ class MappingConfigValidatorTest : ShouldSpec({
                 16 to "Комплект документов", 22 to "Материал по КД", 58 to "Комплекс", 59 to "Сборочная единица",
                 60 to "Деталь", 61 to "Комплект", 62 to "Стандартное изделие", 64 to "Прочее изделие",
                 107 to "Ведомость эксплуатационных документов", 121 to "Чертеж детали", 122 to "Спецификация",
-                126 to "Сборочный чертеж", 354 to "Форма материала",
+                126 to "Сборочный чертеж", 146 to "Ведомость", 354 to "Форма материала",
             ).map { (id, name) -> ObjectTypeInfo(id = id, typeName = name, keyAttribute = "Обозначение") },
             attributeNames = setOf(
                 "Наименование", "Обозначение", "Масса", "Наименование предприятия", "Позиция", "Примечание", "Формат",
@@ -261,6 +261,7 @@ class MappingConfigValidatorTest : ShouldSpec({
                 // Состоит из ...: сборочная единица и комплект — прямое направление.
                 TypeLinkInfo(typeId1 = 59, typeId2 = 60, idLinkType = 6, direction = 1),
                 TypeLinkInfo(typeId1 = 61, typeId2 = 60, idLinkType = 6, direction = 1),
+                TypeLinkInfo(typeId1 = 58, typeId2 = 59, idLinkType = 6, direction = 1),
                 // Документы: прямое направление от изделий и комплекта документов.
                 TypeLinkInfo(typeId1 = 59, typeId2 = 122, idLinkType = 1, direction = 1),
                 TypeLinkInfo(typeId1 = 60, typeId2 = 121, idLinkType = 1, direction = 1),
