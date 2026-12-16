@@ -3,6 +3,7 @@ package dev.reportgenerator.reports.specification
 import dev.reportgenerator.domain.AttributeKey
 import dev.reportgenerator.domain.CompositionUsage
 import dev.reportgenerator.domain.DocumentUsage
+import dev.reportgenerator.domain.NodeKey
 import dev.reportgenerator.domain.PdmNode
 import dev.reportgenerator.domain.PdmNodeKind
 import dev.reportgenerator.reports.specification.SpecificationOrder.sortedByDesignationAndName
@@ -52,7 +53,10 @@ class SpecificationListParent(
 // The specification list data of a root node. The structure is the one of [specificationListQuery] (every depth, the
 // specifications and the operational documents lists of the objects).
 fun PdmNode.toSpecificationListData(): SpecificationListData {
-    val (documentDesignation, documentName) = documentNames()
+    val (rootDesignation, documentName) = documentNames()
+    val documentDesignation = specificationListDocument()?.let {
+        (it.key as? NodeKey.Value)?.text?.takeIf(String::isNotBlank) ?: it.attributes[AttributeKey.Designation].textOrNull()
+    } ?: rootDesignation
     val rootLabel = listSpecification()?.labelOf()
         ?: throw SpecificationDataException("Root node ${id.asInt()}: specification is missing")
     val builders = LinkedHashMap<Int, RowBuilder>()
@@ -65,7 +69,7 @@ fun PdmNode.toSpecificationListData(): SpecificationListData {
             .filter { it.target.kind == PdmNodeKind.Assembly || it.target.kind == PdmNodeKind.Kit }
             .forEach { usage ->
                 val child = usage.target
-                if (child.hasSpecificationList()) return@forEach
+                if (child.specificationListDocument() != null) return@forEach
                 val specification = child.listSpecification()
                 if (specification != null) {
                     val builder = builders.getOrPut(child.id.asInt()) {
@@ -119,7 +123,7 @@ private fun PdmNode.labelOf(): String = designationAndName().first
 // The code of the operational documents list: «ВС» (ведомость спецификаций) skips the object with its subtree.
 private const val SPECIFICATION_LIST_CODE = "ВС"
 
-private fun PdmNode.hasSpecificationList(): Boolean = usages.filterIsInstance<DocumentUsage>().any {
-    it.target.kind == PdmNodeKind.OperationalDocumentsList &&
+private fun PdmNode.specificationListDocument(): PdmNode? = usages.filterIsInstance<DocumentUsage>().firstOrNull {
+    (it.target.kind == PdmNodeKind.OperationalDocumentsList || it.target.kind == PdmNodeKind.Unmapped("Ведомость")) &&
         it.target.attributes[AttributeKey.DocumentCode].textOrNull()?.trim() == SPECIFICATION_LIST_CODE
-}
+}?.target

@@ -4,6 +4,8 @@ import dev.reportgenerator.geometry.Insets
 import dev.reportgenerator.geometry.mm
 import dev.reportgenerator.ir.FlowTables
 import dev.reportgenerator.ir.IrDocument
+import dev.reportgenerator.ir.IrGroup
+import dev.reportgenerator.ir.IrRow
 import dev.reportgenerator.ir.PageSetup
 import dev.reportgenerator.ir.Styles
 import dev.reportgenerator.template.FlowBlock
@@ -26,6 +28,28 @@ fun purchasedItemsReport(data: PurchasedItemsData): IrDocument {
     val flow = (template.blocks[index] as FlowBlock).table!!
     val first = TemplateResolver.resolve(template, PageKind.FIRST)
     val margins = template.sheet.margins
+    val table = FlowTables.build(flow, context.schema, data.itemRecords(), "blocks[$index].table")
+    val name = table.columns.indexOfFirst { it.id == "name" }
+    val total = table.columns.indexOfFirst { it.id == "total" }
+    val inclusion = table.columns.indexOfFirst { it.id == "inclusion" }
+    val content = table.content.map { group ->
+        if (group !is IrGroup) return@map group
+        val rows = group.rows.flatMapIndexed { index, row ->
+            val next = group.rows.getOrNull(index + 1)
+            when {
+                next == null -> listOf(row)
+                next.cells[name].text.isNotEmpty() -> listOf(row, IrRow(row.cells.map { it.copy(text = "") }))
+                next.cells[inclusion].text.isEmpty() -> listOf(row.copy(
+                    constraints = row.constraints.copy(keepWithNext = true),
+                    cells = row.cells.mapIndexed { i, cell ->
+                        if (i == total) cell.copy(style = cell.style.copy(underline = true)) else cell
+                    }
+                ))
+                else -> listOf(row)
+            }
+        }
+        group.copy(rows = rows)
+    }
     return IrDocument(
         PageSetup(
             format = first.sheet.format,
@@ -34,7 +58,7 @@ fun purchasedItemsReport(data: PurchasedItemsData): IrDocument {
             staticTemplate = template,
             bindStaticSlots = false,
         ),
-        listOf(FlowTables.build(flow, context.schema, data.itemRecords(), "blocks[$index].table")),
+        listOf(table.copy(content = content)),
     )
 }
 

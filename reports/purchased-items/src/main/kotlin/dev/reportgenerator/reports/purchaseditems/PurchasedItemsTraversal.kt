@@ -38,7 +38,7 @@ fun PdmNode.toPurchasedItemsData(): PurchasedItemsData {
     val occurrences = mutableListOf<RawOccurrence>()
     val references = mutableListOf<PurchasedDocumentReference>()
 
-    fun visit(node: PdmNode, factor: BigDecimal, inKit: Boolean, selectionRelated: Boolean, path: List<Int>) {
+    fun visit(node: PdmNode, factor: BigDecimal, inKit: Boolean, selectionRelated: Boolean, path: List<Int>, parent: String? = null) {
         if (node.id != this.id) {
             val ownDocuments = node.usages.filterIsInstance<DocumentUsage>()
                 .map { it.target }
@@ -48,11 +48,13 @@ fun PdmNode.toPurchasedItemsData(): PurchasedItemsData {
                     ?: throw PurchasedItemsDataException("Node ${node.id.asInt()}: designation is missing")
                 val nodeName = node.text(AttributeKey.Name)?.takeIf { it != nodeDesignation }
                 ownDocuments.forEach { document ->
-                    val documentDesignation = document.text(AttributeKey.Designation) ?: document.keyText()
+                    val documentDesignation = document.keyText() ?: document.text(AttributeKey.Designation)
                         ?: throw PurchasedItemsDataException("VP document ${document.id.asInt()}: designation is missing")
                     references += PurchasedDocumentReference(
                         parentId = node.id.asInt(),
-                        name = listOfNotNull(nodeDesignation, nodeName).joinToString(" "),
+                        name = nodeName ?: nodeDesignation,
+                        inclusion = parent,
+                        quantity = factor,
                         documentDesignation = documentDesignation,
                     )
                 }
@@ -83,7 +85,7 @@ fun PdmNode.toPurchasedItemsData(): PurchasedItemsData {
                 )
                 // A purchased node is a leaf for this report even if it has a structure of its own.
             } else {
-                visit(usage.target, childFactor, childInKit, childSelectionRelated, path + childId)
+                visit(usage.target, childFactor, childInKit, childSelectionRelated, path + childId, node.text(AttributeKey.Designation) ?: node.keyText())
             }
         }
     }
@@ -93,18 +95,23 @@ fun PdmNode.toPurchasedItemsData(): PurchasedItemsData {
     val rows = occurrences.groupBy { occurrence ->
         RowKey(
             occurrence.target.id.asInt(),
-            occurrence.target.text(AttributeKey.SupplyDocument),
+            occurrence.target.text(AttributeKey.StandardDesignation) ?: occurrence.target.text(AttributeKey.SupplyDocument),
             occurrence.unit,
             occurrence.parentDesignation,
         )
     }.map { (key, group) ->
         val target = group.first().target
         val adjustment = target.decimal(AttributeKey.AdjustmentQuantity) ?: BigDecimal.ZERO
+        val fullName = target.keyText() ?: target.text(AttributeKey.Designation) ?: target.text(AttributeKey.Name)
+            ?: throw PurchasedItemsDataException("Purchased node ${key.itemId}: designation is missing")
+        val standard = target.text(AttributeKey.StandardDesignation)
+        val name = standard?.let { fullName.replace(it, "", ignoreCase = true).trim().trimEnd(',', ';').trim() }
+            ?.takeIf { it.isNotBlank() } ?: fullName
         PurchasedItemRow(
             itemId = key.itemId,
-            name = target.keyText() ?: target.text(AttributeKey.Name)
-                ?: throw PurchasedItemsDataException("Purchased node ${key.itemId}: key attribute/product is missing"),
-            group = purchasedItemGroup(target.keyText() ?: target.text(AttributeKey.Name).orEmpty()),
+            name = name,
+            standard = target.kind == PdmNodeKind.Standard,
+            group = purchasedItemGroup(name),
             productCode = target.text(AttributeKey.ProductCode),
             supplyDocument = key.supplyDocument,
             supplier = target.text(AttributeKey.Supplier),
@@ -119,7 +126,9 @@ fun PdmNode.toPurchasedItemsData(): PurchasedItemsData {
     }.sortedWith(compareBy<PurchasedItemRow>({ it.group.ordinal }, { it.selectionRelated }, { it.name.lowercase() }, { it.inclusion }))
 
     return PurchasedItemsData(
-        documentDesignation = "${designation}ВП",
+        documentDesignation = usages.filterIsInstance<DocumentUsage>().map { it.target }
+            .firstOrNull { it.kind == PdmNodeKind.Unmapped("Ведомость покупных изделий") }
+            ?.let { it.keyText() ?: it.text(AttributeKey.Designation) } ?: "${designation}ВП",
         documentName = name,
         companyName = text(AttributeKey.CompanyName),
         developedBy = text(AttributeKey.DevelopedBy),
@@ -128,7 +137,9 @@ fun PdmNode.toPurchasedItemsData(): PurchasedItemsData {
         state = (state as? Field.Value)?.value,
         lastModifiedNumber = text(AttributeKey.LastModifiedNumber),
         rows = rows,
-        references = references.distinctBy { it.parentId to it.documentDesignation },
+        references = references.groupBy { Triple(it.parentId, it.documentDesignation, it.inclusion) }.values.map { entries ->
+            entries.first().copy(quantity = entries.sumOf { requireNotNull(it.quantity) })
+        },
     )
 }
 
