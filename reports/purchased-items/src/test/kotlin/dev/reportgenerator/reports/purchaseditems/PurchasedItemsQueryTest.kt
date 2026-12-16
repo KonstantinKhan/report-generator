@@ -13,6 +13,8 @@ class PurchasedItemsQueryTest {
     fun `query requests explicit bounded composition and report fields`() {
         val query = purchasedItemsQuery(PdmNodeId(5693))
         assertEquals(32, query.depth)
+        assertEquals(32, query.relationDepth[Relation.Document])
+        assertTrue(AttributeKey.StandardDesignation in query.attributes)
         assertEquals(32, query.relationDepth[Relation.Composition])
         assertTrue(AttributeKey.SourceReceipt in query.attributes)
         assertTrue(AttributeKey.ProductCode in query.attributes)

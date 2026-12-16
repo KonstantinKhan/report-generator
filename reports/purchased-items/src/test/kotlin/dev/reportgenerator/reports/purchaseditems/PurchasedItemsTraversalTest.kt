@@ -117,7 +117,23 @@ class PurchasedItemsTraversalTest {
         ).toPurchasedItemsData()
 
         assertEquals(listOf("Шайба корневая"), data.rows.map { it.name })
-        assertEquals(PurchasedDocumentReference(2, "A.002 Узел", "A.002 ВП"), data.references.single())
+        assertEquals(PurchasedDocumentReference(2, "Узел", "A.002 ВП", "ROOT", BigDecimal("1.0")), data.references.single())
+    }
+
+    @Test
+    fun `print one designation and a ruled sum for two parents`() {
+        val bolt = item(9, "Болт М8 ГОСТ 7798-70")
+        val shared = bolt.copy(attributes = bolt.attributes +
+            (AttributeKey.StandardDesignation to AttributeValue.Text("ГОСТ 7798-70")))
+        val data = root(uses(assembly(2, "А-01", uses(shared, 2.0)), 1.0),
+            uses(assembly(3, "А-02", uses(shared, 2.0)), 1.0)).toPurchasedItemsData()
+        val table = purchasedItemsReport(data).elements.single() as dev.reportgenerator.ir.IrTable
+        val rows = (table.content.single() as dev.reportgenerator.ir.IrGroup).rows
+        assertEquals(listOf("Болт М8", "", ""), rows.map { it.cells[1].text })
+        assertEquals("ГОСТ 7798-70", rows.first().cells[3].text)
+        assertEquals(listOf("2", "2", "4"), rows.map { it.cells[9].text })
+        assertEquals(true, rows[1].cells[9].style.underline)
+        assertEquals(true, rows[1].constraints.keepWithNext)
     }
 
     private fun root(vararg usages: CompositionUsage) = PdmNode(

@@ -5,6 +5,8 @@ import dev.reportgenerator.geometry.PageFormat
 import dev.reportgenerator.geometry.mm
 import dev.reportgenerator.ir.FlowTables
 import dev.reportgenerator.ir.IrDocument
+import dev.reportgenerator.ir.IrGroup
+import dev.reportgenerator.ir.IrRow
 import dev.reportgenerator.ir.StaticSlot
 import dev.reportgenerator.ir.document
 import dev.reportgenerator.ir.frames.GostSpecTemplate
@@ -37,6 +39,13 @@ fun specificationList(data: SpecificationListData, customerRepresentative: Boole
             staticTemplate = sheet.template,
         )
 
-        table(FlowTables.build(sheet.flowTable, dataContext.schema, data.itemRecords(), sheet.flowTablePath))
+        val body = FlowTables.build(sheet.flowTable, dataContext.schema, data.itemRecords(), sheet.flowTablePath)
+        table(body.copy(content = body.content.map { group ->
+            if (group !is IrGroup) return@map group
+            group.copy(rows = group.rows.flatMapIndexed { index, row ->
+                if (index == group.rows.lastIndex) listOf(row)
+                else listOf(row, IrRow(row.cells.map { it.copy(text = "") }))
+            })
+        }))
     }
 }
