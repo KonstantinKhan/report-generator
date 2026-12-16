@@ -34,12 +34,14 @@ fun PdmNode.toPurchasedItemsData(): PurchasedItemsData {
     if (kind != PdmNodeKind.Assembly && kind != PdmNodeKind.Complex) {
         throw PurchasedItemsDataException("Root node ${id.asInt()}: expected ASSEMBLY or COMPLEX, got $kind")
     }
-    val designation = requiredText(AttributeKey.Designation, "designation")
+    val designation = keyText() ?: requiredText(AttributeKey.Designation, "designation")
     val name = text(AttributeKey.Name) ?: designation
     val occurrences = mutableListOf<RawOccurrence>()
     val references = mutableListOf<PurchasedDocumentReference>()
+    val parentLabels = mutableMapOf<Int, String>()
 
     fun visit(node: PdmNode, factor: BigDecimal, inKit: Boolean, selectionRelated: Boolean, path: List<Int>) {
+        parentLabels[node.id.asInt()] = node.parentLabel()
         if (node.id != this.id) {
             val ownDocuments = node.purchasedItemsDocuments()
             if (ownDocuments.isNotEmpty()) {
@@ -47,12 +49,14 @@ fun PdmNode.toPurchasedItemsData(): PurchasedItemsData {
                     ?: throw PurchasedItemsDataException("Node ${node.id.asInt()}: designation is missing")
                 val nodeName = node.text(AttributeKey.Name)?.takeIf { it != nodeDesignation }
                 ownDocuments.forEach { document ->
-                    val documentDesignation = document.text(AttributeKey.Designation) ?: document.keyText()
+                    val documentDesignation = document.keyText() ?: document.text(AttributeKey.Designation)
                         ?: throw PurchasedItemsDataException("VP document ${document.id.asInt()}: designation is missing")
                     references += PurchasedDocumentReference(
                         parentId = node.id.asInt(),
-                        name = listOfNotNull(nodeDesignation, nodeName).joinToString(" "),
+                        name = nodeName ?: nodeDesignation,
                         documentDesignation = documentDesignation,
+                        inclusion = path.dropLast(1).lastOrNull()?.let { parentLabels[it] },
+                        quantity = factor,
                     )
                 }
                 return
@@ -69,11 +73,7 @@ fun PdmNode.toPurchasedItemsData(): PurchasedItemsData {
             val childInKit = inKit || usage.target.kind == PdmNodeKind.Kit || usage.isKitSection()
             val childSelectionRelated = selectionRelated || usage.isSelectionElement()
             if (usage.target.isPurchased()) {
-                val parentDesignation = node.usages.filterIsInstance<DocumentUsage>()
-                    .firstOrNull { it.target.kind == PdmNodeKind.Specification }?.target
-                    ?.let { it.text(AttributeKey.Designation) ?: it.keyText() }
-                    ?: node.text(AttributeKey.Designation) ?: node.keyText()
-                    ?: "#${node.id.asInt()}"
+                val parentDesignation = node.parentLabel()
                 occurrences += RawOccurrence(
                     target = usage.target,
                     parentDesignation = parentDesignation,
@@ -102,8 +102,11 @@ fun PdmNode.toPurchasedItemsData(): PurchasedItemsData {
         )
     }.map { (key, group) ->
         val target = group.first().target
-        val itemName = target.keyText() ?: target.text(AttributeKey.Name)
+        val fullName = target.keyText() ?: target.text(AttributeKey.Designation) ?: target.text(AttributeKey.Name)
             ?: throw PurchasedItemsDataException("Purchased node ${key.itemId}: key attribute/product is missing")
+        val standardDesignation = target.text(AttributeKey.StandardDesignation)
+        val itemName = standardDesignation?.let { fullName.replace(it, "", ignoreCase = true).trim().trimEnd(',', ';').trim() }
+            ?.takeIf { it.isNotBlank() } ?: fullName
         val adjustment = target.decimal(AttributeKey.AdjustmentQuantity) ?: BigDecimal.ZERO
         if (adjustment.signum() < 0) {
             throw PurchasedItemsDataException("Node ${key.itemId}: adjustment quantity must not be negative")
@@ -117,7 +120,7 @@ fun PdmNode.toPurchasedItemsData(): PurchasedItemsData {
             name = itemName,
             group = purchasedItemGroup(target.text(AttributeKey.ProductVariety) ?: itemName),
             productCode = target.text(AttributeKey.ProductCode) ?: target.text(AttributeKey.AlternativeProductCode),
-            supplyDocument = key.supplyDocument,
+            supplyDocument = standardDesignation ?: key.supplyDocument,
             supplier = target.text(AttributeKey.Supplier),
             inclusion = key.inclusion,
             unit = key.unit,
@@ -126,12 +129,13 @@ fun PdmNode.toPurchasedItemsData(): PurchasedItemsData {
             quantityAdjustment = adjustment,
             note = notes.joinToString("; ").ifBlank { null },
             selectionRelated = group.any { it.selectionRelated },
+            standard = target.kind == PdmNodeKind.Standard,
         )
     }.sortedWith(purchasedItemRowOrder)
 
     return PurchasedItemsData(
         documentDesignation = purchasedItemsDocuments().firstOrNull()
-            ?.let { it.text(AttributeKey.Designation) ?: it.keyText() }
+            ?.let { it.keyText() ?: it.text(AttributeKey.Designation) }
             ?: "${designation}ВП",
         documentName = name,
         companyName = text(AttributeKey.CompanyName),
@@ -141,9 +145,16 @@ fun PdmNode.toPurchasedItemsData(): PurchasedItemsData {
         state = (state as? Field.Value)?.value,
         lastModifiedNumber = text(AttributeKey.LastModifiedNumber),
         rows = rows,
-        references = references.distinctBy { it.parentId to it.documentDesignation },
+        references = references.groupBy { Triple(it.parentId, it.documentDesignation, it.inclusion) }.values.map { group ->
+            group.first().copy(quantity = group.mapNotNull { it.quantity }.sumOf { it })
+        },
     )
 }
+
+private fun PdmNode.parentLabel(): String = usages.filterIsInstance<DocumentUsage>()
+    .firstOrNull { it.target.kind == PdmNodeKind.Specification }?.target
+    ?.let { it.keyText() ?: it.text(AttributeKey.Designation) }
+    ?: text(AttributeKey.Designation) ?: keyText() ?: "#${id.asInt()}"
 
 private fun CompositionUsage.isSelectionElement(): Boolean {
     val section = attributes[LinkAttributeKey.SpecificationSection].text()

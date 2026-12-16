@@ -3,6 +3,7 @@ package dev.reportgenerator.reports.specification
 import dev.reportgenerator.domain.AttributeKey
 import dev.reportgenerator.domain.CompositionUsage
 import dev.reportgenerator.domain.DocumentUsage
+import dev.reportgenerator.domain.NodeKey
 import dev.reportgenerator.domain.PdmNode
 import dev.reportgenerator.domain.PdmNodeKind
 import dev.reportgenerator.domain.ReplacementType
@@ -60,9 +61,10 @@ fun PdmNode.toSpecificationListData(): SpecificationListData {
     val rootSpecification = listSpecification()
         ?: throw SpecificationDataException("Root node ${id.asInt()}: specification is missing")
     val rootLabel = rootSpecification.labelOf()
-    val (rootRowDesignation, rootRowName) = rootSpecification.designationAndName()
+    val (_, rootRowName) = rootSpecification.designationAndName()
+    val rootRowDesignation = rootSpecification.listDesignation()
     val rootDesignation = documentNames().first
-    val documentDesignation = specificationListDocument()?.designationAndName()?.first ?: "$rootDesignation ВС"
+    val documentDesignation = specificationListDocument()?.listDesignation() ?: "$rootDesignation ВС"
     val documentName = listOf(rootRowName, "Ведомость спецификаций").joinToString("\n")
     val builders = LinkedHashMap<Int, RowBuilder>()
     val references = LinkedHashMap<Int, RowBuilder>()
@@ -95,7 +97,7 @@ fun PdmNode.toSpecificationListData(): SpecificationListData {
 
                 // A nested ВС stops this branch, but its own document is listed after the kits.
                 if (childList != null) {
-                    val (listDesignation, _) = childList.designationAndName()
+                    val listDesignation = childList.listDesignation()
                     val (_, childName) = specification?.designationAndName() ?: child.designationAndName()
                     val builder = references.getOrPut(childId) {
                         RowBuilder(
@@ -116,7 +118,8 @@ fun PdmNode.toSpecificationListData(): SpecificationListData {
                 val replacementText = node.replacementTextOf(usage)
                 if (specification != null) {
                     val builder = builders.getOrPut(childId) {
-                        val (designation, name) = specification.designationAndName()
+                            val (_, name) = specification.designationAndName()
+                            val designation = specification.listDesignation()
                         RowBuilder(
                             section = if (child.kind == PdmNodeKind.Kit) {
                                 SpecificationListSection.KIT
@@ -201,8 +204,11 @@ private fun PdmNode.listSpecification(): PdmNode? = usages.filterIsInstance<Docu
     .firstOrNull { it.target.kind == PdmNodeKind.Specification }?.target
 
 // The designation of a specification: a missing designation is a data problem (the cell of the parent has no text).
-private fun PdmNode.labelOf(): String = designationAndName().first
+private fun PdmNode.labelOf(): String = listDesignation()
     ?: throw SpecificationDataException("Node ${id.asInt()}: designation of the specification is missing")
+
+private fun PdmNode.listDesignation(): String? =
+    (key as? NodeKey.Value)?.text?.trim()?.takeIf { it.isNotEmpty() } ?: designationAndName().first
 
 private const val SPECIFICATION_LIST_CODE = "ВС"
 

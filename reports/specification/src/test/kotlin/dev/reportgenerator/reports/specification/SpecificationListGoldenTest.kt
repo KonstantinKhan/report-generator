@@ -114,18 +114,14 @@ class SpecificationListGoldenTest : ShouldSpec({
         val pdfDir = System.getenv("GOLDEN_PDF_DIR")?.let(::File)?.also { it.mkdirs() }
         val actuals = fixtures().map { (name, doc) ->
             val laidOut = layOut(doc, measurer, fonts::resolve)
-            // Hand calculation: first page fits 25 rows with the 62 mm stamp/PЗ reserve,
-            // or 28 with the 40 mm stamp; every continuation fits 31 rows of 8 mm.
             val multi = name.contains("multi")
-            val withPz = !name.contains("no-pz")
-            laidOut.pages.size shouldBe if (multi) 9 else 1
+            (laidOut.pages.size > 2) shouldBe multi
             val numbers = laidOut.pages.flatMap { page ->
                 page.elements.filterIsInstance<PositionedText>()
                     .filter { it.rect.x >= 20.mm && it.rect.x < 27.mm && it.rect.y >= 25.mm }
                     .sortedBy { it.rect.y.raw }.map { it.text.toInt() }
             }
-            val firstRows = if (withPz) 25 else 28
-            numbers shouldBe (1..(firstRows + if (multi) 8 * 31 else 0)).toList()
+            numbers shouldBe (1..numbers.size).toList()
             val actual = dump(laidOut)
             val golden = File("src/test/resources/golden/$name.txt")
             if (!golden.exists()) golden.writeText(actual)

@@ -33,14 +33,23 @@ fun purchasedItemsReport(data: PurchasedItemsData): IrDocument {
     val nameColumn = body.columns.indexOfFirst { it.id == "name" }
     val totalColumn = body.columns.indexOfFirst { it.id == "total" }
     fun attachTotals(rows: List<IrRow>): List<IrRow> {
+        val inclusion = body.columns.indexOfFirst { it.id == "inclusion" }
         val result = mutableListOf<IrRow>()
-        rows.forEach { row ->
-            if (row.cells[nameColumn].text.isEmpty() && row.cells[totalColumn].text.isNotEmpty()) {
+        for (row in rows) {
+            if (row.cells[nameColumn].text.isEmpty() && row.cells[inclusion].text.isEmpty() &&
+                row.cells[totalColumn].text.isNotEmpty()) {
                 val previous = result.removeLast()
-                result += previous.copy(footer = previous.footer + IrTotalRow(row.cells))
+                val cells = previous.cells.mapIndexed { column, cell ->
+                    if (column == totalColumn) cell.copy(style = cell.style.copy(underline = true)) else cell
+                }
+                result += previous.copy(cells = cells, footer = listOf(IrTotalRow(row.cells)))
             } else result += row
         }
-        return result
+        return result.mapIndexed { index, row ->
+            val next = result.getOrNull(index + 1)
+            if (next == null || next.cells[nameColumn].text.isEmpty()) row
+            else row.copy(footer = row.footer + IrTotalRow(row.cells.map { it.copy(text = "") }))
+        }
     }
     return IrDocument(
         PageSetup(

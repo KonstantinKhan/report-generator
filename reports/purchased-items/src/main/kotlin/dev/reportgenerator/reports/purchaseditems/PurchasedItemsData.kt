@@ -59,6 +59,7 @@ data class PurchasedItemRow(
     val quantityAdjustment: BigDecimal,
     val note: String? = null,
     val selectionRelated: Boolean = false,
+    val standard: Boolean = true,
 ) {
     val quantityTotal: BigDecimal get() = quantityOnProduct + quantityInKits + quantityAdjustment
 }
@@ -67,6 +68,8 @@ data class PurchasedDocumentReference(
     val parentId: Int,
     val name: String,
     val documentDesignation: String,
+    val inclusion: String? = null,
+    val quantity: BigDecimal? = null,
 )
 
 class PurchasedItemsDataException(message: String) : IllegalArgumentException(message)

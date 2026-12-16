@@ -50,12 +50,15 @@ fun specificationList(data: SpecificationListData, customerRepresentative: Boole
                 val records = data.rows.filter { it.section == section }
                 val withTotals = element.copy(rows = element.rows.mapIndexed { index, row ->
                     val source = records[index]
-                    if (!source.hasParentTotals()) row else row.copy(footer = listOf(IrTotalRow(
+                    val withTotal = if (!source.hasParentTotals()) row else row.copy(footer = listOf(IrTotalRow(
                         row.cells.mapIndexed { column, cell ->
                             if (column == totalColumn) cell.copy(text = formatQuantity(source.total!!, false))
                             else IrCell("", align = TextAlign.CENTER)
                         }
                     )))
+                    if (source === data.rows.last()) withTotal else withTotal.copy(
+                        footer = withTotal.footer + IrTotalRow(row.cells.map { it.copy(text = "") })
+                    )
                 })
                 if (withTotals.title.isEmpty()) withTotals.rows else listOf(withTotals)
             }

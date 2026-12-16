@@ -1,6 +1,7 @@
 package dev.reportgenerator.loodsman
 
 import io.github.konstantinkhan.loodsman.LoodsmanApi
+import io.github.konstantinkhan.loodsman.LoodsmanApiException
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
 import org.slf4j.LoggerFactory
@@ -19,13 +20,20 @@ object MetadataLoader {
         val version = timed("version") { api.metaData.cacheVersion() }
         return coroutineScope {
             val types = async { timed("types") { api.metaData.typeList() } }
-            val links = async { timed("links") { api.metaData.linkList() } }
+            val links = async { timed("links") {
+                try {
+                    api.metaData.linkList().map { LinkTypeInfo(it.id, it.name, it.type == 1) }
+                } catch (error: LoodsmanApiException) {
+                    if (error.status != 500) throw error
+                    log.warn("get-link-list returned 500, using get-link-list-ex")
+                    api.metaData.extendedLinkList().distinctBy { it.linkTypeId }
+                        .map { LinkTypeInfo(it.linkTypeId, it.linkTypeName, it.linkTypeKind == 1) }
+                }
+            } }
             val attributes = async { timed("attributes") { api.metaData.attributeList(mode = 0) } }
             val typeLinks = async { timed("typeLinks") { api.metaDataCustom.typesLinks() } }
             val snapshot = MetadataSnapshot(
-                linkTypes = links.await()
-                    // type=1 — горизонтальные связи («Взаимозаменяемые», «Чек-лист» и др.), дублей имён нет.
-                    .map { LinkTypeInfo(id = it.id, name = it.name, horizontal = it.type == 1) },
+                linkTypes = links.await(),
                 objectTypes = types.await().map {
                     ObjectTypeInfo(
                         id = it.id,

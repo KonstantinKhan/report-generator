@@ -47,6 +47,9 @@ class PurchasedItemsTraversalTest {
         val table = purchasedItemsReport(data).elements.single() as IrTable
         val group = table.content.single() as IrGroup
         assertEquals(2, group.rows.size)
+        assertEquals("", group.rows.last().cells[1].text)
+        assertEquals("A.003", group.rows.last().cells[5].text)
+        kotlin.test.assertTrue(group.rows.last().cells[9].style.underline)
         assertEquals("10", group.rows.last().footer.single().cells[9].text)
     }
 
@@ -167,8 +170,22 @@ class PurchasedItemsTraversalTest {
         ).toPurchasedItemsData()
 
         assertEquals(listOf("Шайба корневая"), data.rows.map { it.name })
-        assertEquals(PurchasedDocumentReference(2, "A.002 Узел", "A.002 ВП"), data.references.single())
+        assertEquals(PurchasedDocumentReference(2, "Узел", "A.002 ВП", "ROOT", BigDecimal("1.0")), data.references.single())
     }
+
+    @Test
+    fun `standard designation moves from the key to the supply document column`() {
+        val child = item(9, "Болт М8 ГОСТ 7798-70").copy(
+            attributes = item(9, "Болт").attributes +
+                (AttributeKey.StandardDesignation to AttributeValue.Text("ГОСТ 7798-70"))
+        )
+        val row = root(uses(child, 2.0)).toPurchasedItemsData().rows.single()
+        assertEquals("Болт М8", row.name)
+        assertEquals("ГОСТ 7798-70", row.supplyDocument)
+        kotlin.test.assertTrue(row.standard)
+    }
+
+
 
     private fun root(vararg usages: CompositionUsage) = PdmNode(
         PdmNodeId(1), PdmNodeKind.Assembly,

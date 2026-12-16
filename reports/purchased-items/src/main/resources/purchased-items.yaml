@@ -237,15 +237,10 @@ blocks:
         group: { base: groupHeader, underline: true }
       groupBy:
         field: section
-        order: [BOLT, SCREW, RING, BEARING, OTHER, WASHER, KEY, DOCUMENT_REFERENCE]
+        order: [STANDARD, OTHER, DOCUMENT_REFERENCE]
         titles:
-          BOLT: "Болты"
-          SCREW: "Винты"
-          RING: "Кольца"
-          BEARING: "Подшипники"
-          OTHER: "Прочие покупные изделия"
-          WASHER: "Шайбы"
-          KEY: "Шпонки"
+          STANDARD: "Стандартные изделия"
+          OTHER: "Прочие изделия"
           DOCUMENT_REFERENCE: "Ведомость покупных изделий составных частей"
         skipEmpty: true
       groupTitle: { column: name, style: group, spacerBefore: 1, spacerAfter: 1 }

@@ -19,6 +19,7 @@ fun purchasedItemsQuery(rootId: PdmNodeId, maxDepth: Int = 32): StructureQuery =
     relationDepth = mapOf(Relation.Composition to maxDepth, Relation.Document to maxDepth),
     attributes = setOf(
         AttributeKey.Designation,
+        AttributeKey.StandardDesignation,
         AttributeKey.Name,
         AttributeKey.CompanyName,
         AttributeKey.SourceReceipt,
