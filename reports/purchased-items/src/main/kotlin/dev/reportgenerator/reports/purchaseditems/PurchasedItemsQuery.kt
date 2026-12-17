@@ -25,6 +25,7 @@ fun purchasedItemsQuery(rootId: PdmNodeId, maxDepth: Int = 32): StructureQuery =
         AttributeKey.SourceReceipt,
         AttributeKey.ProductCode,
         AttributeKey.AlternativeProductCode,
+        AttributeKey.ProductVariety,
         AttributeKey.SupplyDocument,
         AttributeKey.Supplier,
         AttributeKey.AdjustmentQuantity,
@@ -32,6 +33,7 @@ fun purchasedItemsQuery(rootId: PdmNodeId, maxDepth: Int = 32): StructureQuery =
         AttributeKey.LastModifiedNumber,
         AttributeKey.PrimaryApplicability,
         AttributeKey.Department,
+        AttributeKey.DocumentCode,
     ),
     linkAttributes = setOf(LinkAttributeKey.Note, LinkAttributeKey.KitPurpose, LinkAttributeKey.SpecificationSection),
 )

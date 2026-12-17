@@ -7,6 +7,7 @@ import dev.reportgenerator.ir.FlowTables
 import dev.reportgenerator.ir.IrDocument
 import dev.reportgenerator.ir.IrGroup
 import dev.reportgenerator.ir.IrRow
+import dev.reportgenerator.ir.IrTotalRow
 import dev.reportgenerator.ir.StaticSlot
 import dev.reportgenerator.ir.document
 import dev.reportgenerator.ir.frames.GostSpecTemplate
@@ -40,12 +41,25 @@ fun specificationList(data: SpecificationListData, customerRepresentative: Boole
         )
 
         val body = FlowTables.build(sheet.flowTable, dataContext.schema, data.itemRecords(), sheet.flowTablePath)
-        table(body.copy(content = body.content.map { group ->
-            if (group !is IrGroup) return@map group
-            group.copy(rows = group.rows.flatMapIndexed { index, row ->
-                if (index == group.rows.lastIndex) listOf(row)
-                else listOf(row, IrRow(row.cells.map { it.copy(text = "") }))
-            })
+        val totalColumn = body.columns.indexOfFirst { it.id == "total" }
+        val bySection = data.rows.groupBy { it.section }
+        val sections = SpecificationListSection.entries.mapNotNull(bySection::get).iterator()
+        table(body.copy(content = body.content.map { element ->
+            if (element !is IrGroup) element else {
+                val records = sections.next()
+                element.copy(rows = element.rows.flatMapIndexed { index, row ->
+                    val source = records[index]
+                    val emptyCells = row.cells.map { it.copy(text = "", manualLines = null) }
+                    val withTotal = if (!source.hasParentTotals()) row else row.copy(footer = listOf(IrTotalRow(
+                        emptyCells.mapIndexed { column, cell ->
+                            if (column == totalColumn) cell.copy(text = formatQuantity(source.total!!, false)) else cell
+                        },
+                        numbered = true,
+                    )))
+                    // Separators get a line number but stay outside the record's total footer chain.
+                    if (index == element.rows.lastIndex) listOf(withTotal) else listOf(withTotal, IrRow(emptyCells))
+                })
+            }
         }))
     }
 }

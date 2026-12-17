@@ -125,7 +125,9 @@ data class IrGroup(
 data class IrRow(
     val cells: List<IrCell>,
     val constraints: LayoutConstraints = LayoutConstraints.Default,
-    val subTitle: String? = null
+    val subTitle: String? = null,
+    // Per-record totals stay with the last physical line when the record crosses pages.
+    val footer: List<IrTotalRow> = emptyList()
 ) : IrTableElement
 
 // One cell over the columns from `from` to `to` (column ids, both included), e.g. a section title over two columns.
@@ -141,7 +143,10 @@ data class IrSpanRow(
 // empty), always drawn as a bordered row like any data row. In IrGroup.footer / IrTable.footer. The layout keeps
 // the footer rows together with the line before them (the last data line of the group / table), so a total is
 // never alone at the top of a page; a long label wraps into more physical rows like any cell.
-data class IrTotalRow(val cells: List<IrCell>)
+// `numbered`: this total carries a line number of its own (IrLineNumbers), on top of the structural rows the
+// template already numbers (IrLineNumbers.numberStructural) — a substantive total gets a number, a blank
+// separator total does not.
+data class IrTotalRow(val cells: List<IrCell>, val numbered: Boolean = false)
 
 enum class TextOrientation { HORIZONTAL, VERTICAL_BOTTOM_TO_TOP }
 

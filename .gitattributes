@@ -1,0 +1,2 @@
+# Layout snapshots are compared byte-for-byte with Kotlin appendLine output.
+reports/specification/src/test/resources/golden/*.txt text eol=lf

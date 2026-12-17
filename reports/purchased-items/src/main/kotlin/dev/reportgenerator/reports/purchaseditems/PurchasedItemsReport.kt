@@ -6,6 +6,7 @@ import dev.reportgenerator.ir.FlowTables
 import dev.reportgenerator.ir.IrDocument
 import dev.reportgenerator.ir.IrGroup
 import dev.reportgenerator.ir.IrRow
+import dev.reportgenerator.ir.IrTotalRow
 import dev.reportgenerator.ir.PageSetup
 import dev.reportgenerator.ir.Styles
 import dev.reportgenerator.template.FlowBlock
@@ -28,27 +29,30 @@ fun purchasedItemsReport(data: PurchasedItemsData): IrDocument {
     val flow = (template.blocks[index] as FlowBlock).table!!
     val first = TemplateResolver.resolve(template, PageKind.FIRST)
     val margins = template.sheet.margins
-    val table = FlowTables.build(flow, context.schema, data.itemRecords(), "blocks[$index].table")
-    val name = table.columns.indexOfFirst { it.id == "name" }
-    val total = table.columns.indexOfFirst { it.id == "total" }
-    val inclusion = table.columns.indexOfFirst { it.id == "inclusion" }
-    val content = table.content.map { group ->
-        if (group !is IrGroup) return@map group
-        val rows = group.rows.flatMapIndexed { index, row ->
-            val next = group.rows.getOrNull(index + 1)
-            when {
-                next == null -> listOf(row)
-                next.cells[name].text.isNotEmpty() -> listOf(row, IrRow(row.cells.map { it.copy(text = "") }))
-                next.cells[inclusion].text.isEmpty() -> listOf(row.copy(
-                    constraints = row.constraints.copy(keepWithNext = true),
-                    cells = row.cells.mapIndexed { i, cell ->
-                        if (i == total) cell.copy(style = cell.style.copy(underline = true)) else cell
-                    }
-                ))
-                else -> listOf(row)
-            }
+    val body = FlowTables.build(flow, context.schema, data.itemRecords(), "blocks[$index].table")
+    val nameColumn = body.columns.indexOfFirst { it.id == "name" }
+    val totalColumn = body.columns.indexOfFirst { it.id == "total" }
+    fun attachTotals(rows: List<IrRow>): List<IrRow> {
+        val inclusion = body.columns.indexOfFirst { it.id == "inclusion" }
+        val result = mutableListOf<IrRow>()
+        for (row in rows) {
+            if (row.cells[nameColumn].text.isEmpty() && row.cells[inclusion].text.isEmpty() &&
+                row.cells[totalColumn].text.isNotEmpty()) {
+                val previous = result.removeLast()
+                val cells = previous.cells.mapIndexed { column, cell ->
+                    if (column == totalColumn) cell.copy(style = cell.style.copy(underline = true)) else cell
+                }
+                result += previous.copy(cells = cells, footer = listOf(IrTotalRow(row.cells, numbered = true)))
+            } else result += row
         }
-        group.copy(rows = rows)
+        // A blank separator between the records (PR #5 look): a plain empty row — numbered with the records and
+        // outside the keepWithNext chain of the record's total footer.
+        return result.flatMapIndexed { index, row ->
+            val next = result.getOrNull(index + 1)
+            if (next != null && next.cells[nameColumn].text.isNotEmpty())
+                listOf(row, IrRow(row.cells.map { it.copy(text = "", manualLines = null) }))
+            else listOf(row)
+        }
     }
     return IrDocument(
         PageSetup(
@@ -58,7 +62,9 @@ fun purchasedItemsReport(data: PurchasedItemsData): IrDocument {
             staticTemplate = template,
             bindStaticSlots = false,
         ),
-        listOf(table.copy(content = content)),
+        listOf(body.copy(content = body.content.map { element ->
+            if (element is IrGroup) element.copy(rows = attachTotals(element.rows)) else element
+        })),
     )
 }
 

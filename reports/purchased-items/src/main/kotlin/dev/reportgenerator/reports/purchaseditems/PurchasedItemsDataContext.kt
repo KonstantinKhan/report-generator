@@ -23,7 +23,7 @@ fun PurchasedItemsData.toDataContext(): DataContext = dataContext {
 
 fun PurchasedItemsData.itemRecords(): List<DataValue.Record> {
     val groups = sections
-    val ordered = rows.sortedWith(compareBy({ it.selectionRelated }, { it.name.lowercase() }, { it.inclusion }))
+    val ordered = rows.sortedWith(purchasedItemRowOrder)
     return ordered.groupBy { listOf(it.itemId, it.supplyDocument, it.unit, it.selectionRelated) }.values.flatMap { occurrences ->
         occurrences.mapIndexed { index, row ->
             dataContext { item { itemFields(if (index == 0) row else row.copy(name = "", productCode = null, supplyDocument = null, supplier = null), groups) } }.get("item") as DataValue.Record
