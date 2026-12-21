@@ -246,4 +246,4 @@ L 2000 26665 2000 29235 w=71 Color(r=0, g=0, b=0)
 L 1265 29200 2035 29200 w=71 Color(r=0, g=0, b=0)
 L 1300 26665 1300 29235 w=71 Color(r=0, g=0, b=0)
 T "Копировал" 11241 29240 1518 420 gost-type-a-italic 9.921259842519685 i=false HORIZONTAL
-T "Формат" 17427 29240 1145 420 gost-type-a-italic 9.921259842519685 i=false HORIZONTAL
+T "Формат А4" 17159 29240 1682 420 gost-type-a-italic 9.921259842519685 i=false HORIZONTAL

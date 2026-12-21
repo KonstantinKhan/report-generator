@@ -35,8 +35,8 @@ fun purchasedItemsReport(data: PurchasedItemsData, customerRepresentative: Boole
     val body = FlowTables.build(flow, context.schema, data.itemRecords(), "blocks[$index].table")
     val nameColumn = body.columns.indexOfFirst { it.id == "name" }
     val totalColumn = body.columns.indexOfFirst { it.id == "total" }
+    val inclusion = body.columns.indexOfFirst { it.id == "inclusion" }
     fun attachTotals(rows: List<IrRow>): List<IrRow> {
-        val inclusion = body.columns.indexOfFirst { it.id == "inclusion" }
         val result = mutableListOf<IrRow>()
         for (row in rows) {
             if (row.cells[nameColumn].text.isEmpty() && row.cells[inclusion].text.isEmpty() &&
@@ -65,7 +65,7 @@ fun purchasedItemsReport(data: PurchasedItemsData, customerRepresentative: Boole
             staticTemplate = reportTemplate,
             bindStaticSlots = false,
         ),
-        listOf(body.copy(content = body.content.map { element ->
+        listOf(body.copy(occurrenceColumns = inclusion..totalColumn, content = body.content.map { element ->
             if (element is IrGroup) element.copy(rows = attachTotals(element.rows)) else element
         })),
     )

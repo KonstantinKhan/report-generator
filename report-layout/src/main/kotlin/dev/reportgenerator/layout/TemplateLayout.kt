@@ -47,7 +47,7 @@ fun layOutTemplate(
     pageNumber: Int = 1,
     pageCount: Int = pageNumber
 ): Page {
-    val pageData = data.withPage(pageNumber, pageCount)
+    val pageData = data.withPage(pageNumber, pageCount, resolved.sheet.format.name)
     val elements = resolved.blocks.flatMap { block ->
         when (block.type) {
             BlockType.FRAME, BlockType.RECT -> listOf<PageElement>(

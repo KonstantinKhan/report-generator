@@ -73,7 +73,7 @@ private fun groupTables(data: GroupSpecificationData, dataContext: DataContext):
             row.record(texts)
         }
         val table = FlowTables.build(spec, dataContext.schema, records, path, notes = notes)
-        table.withHeaderTexts(data.headerTexts(first, spec.columns.indexOfFirst { it.id == "c1" }))
+        table.copy(keepRecordsTogether = true).withHeaderTexts(data.headerTexts(first, spec.columns.indexOfFirst { it.id == "c1" }))
     }
 }
 

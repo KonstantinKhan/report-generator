@@ -41,8 +41,15 @@ class OverlayDataContext(private val base: DataContext, private val overrides: M
 }
 
 // `page.number` / `page.total`, the layout-derived values the engine overlays on the document data.
-fun DataContext.withPage(number: Int, total: Int): DataContext =
-    overlay(mapOf("page.number" to DataValue.of(number), "page.total" to DataValue.of(total)))
+fun DataContext.withPage(number: Int, total: Int, format: String = ""): DataContext {
+    val size = format.removeSuffix("L").replaceFirst("A", "А")
+    return overlay(mapOf(
+        "page.number" to DataValue.of(number),
+        "page.total" to DataValue.of(total),
+        "page.format" to DataValue.of(size),
+        "page.formatLabel" to DataValue.of("Формат $size".trimEnd())
+    ))
+}
 
 // --- builder DSL for adapters ---
 //

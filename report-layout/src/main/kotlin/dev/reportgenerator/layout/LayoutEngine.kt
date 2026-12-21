@@ -101,7 +101,7 @@ fun layOut(
         val elements = mutableListOf<PageElement>()
         elements += frameRectangle(metrics, setup.frameStyle)
         // A table-less document has always drawn only these three blocks (not specLeft / mainTitleRight).
-        val bindings = pageData(setup.dataContext, pageNumber = 1, totalPages = 1)
+        val bindings = pageData(setup.dataContext, 1, 1, setup.format.name)
         elements += drawStaticBlocks(staticBlocks.first, TABLELESS_SLOTS, bindings, textMeasurer, fontResolver)
         return LaidOutDocument(listOf(Page(1, setup.format, elements)))
     }
@@ -170,6 +170,24 @@ private fun buildHeaderLayout(
     }
 }
 
+// Preserve hard title/footer chains. If a record is taller than a whole sheet,
+// allow the original page breaks instead of overflowing or losing text.
+private fun keepRecords(units: List<List<LayoutBlock>>, capacity: Length) = sequence {
+    var index = 0
+    while (index < units.size) {
+        val start = index++
+        while (index < units.size && (units[index].first() as? BorderedRowBlock)?.continuesRecord == true) index++
+        if (index == start + 1) {
+            yield(units[start])
+        } else {
+            val parts = units.subList(start, index)
+            val record = parts.flatten()
+            if (record.fold(Length.ZERO) { sum, block -> sum + block.height } <= capacity) yield(record)
+            else yieldAll(parts)
+        }
+    }
+}
+
 // Two passes: content first, chrome (frame/header/stamp) second. The stamp's page.number/
 // page.total bindings need the final page count, which isn't known until pagination finishes —
 // drawing chrome per-page as each page closed (the old approach) couldn't supply that on page 1.
@@ -194,7 +212,8 @@ private fun paginate(segments: List<TableSegment>): List<PlannedPage> {
             y = metrics.contentTop(isFirstPage = false)
         }
 
-        for (unit in segment.units) {
+        val capacity = metrics.contentBottom(false) - metrics.contentTop(false)
+        for (unit in keepRecords(segment.units, capacity)) {
             val unitHeight = unit.fold(Length.ZERO) { acc, block -> acc + block.height }
 
             // the document's first page is the one no page is closed for yet
@@ -264,7 +283,7 @@ private fun renderPages(
                 is GroupHeaderBlock -> drawRow(block.row, top, fontResolver)
                 is DataRowBlock -> drawRow(block.row, top, fontResolver)
                 is BorderedRowBlock ->
-                    drawBorderedRow(if (numbers != null && block.numbered) block.withLineNumber(numberColumn, counter++) else block, top, textMeasurer, fontResolver)
+                    drawBorderedRow(if (numbers != null && block.numbered) block.withLineNumber(numberColumn, counter++, numbers) else block, top, textMeasurer, fontResolver)
             }
         }
 
@@ -310,7 +329,7 @@ private fun renderPages(
         chrome += frameRectangle(metrics, setup.frameStyle)
         if (page.firstOfSegment || metrics.repeatHeader) chrome += page.segment.headerElements
         // which blocks appear on which pages, and where, is the static template's business
-        val bindings = pageData(setup.dataContext, pageNumber, totalPages)
+        val bindings = pageData(setup.dataContext, pageNumber, totalPages, setup.format.name)
         val blocks = if (pageNumber == 1) staticBlocks.first else staticBlocks.continuation
         chrome += drawStaticBlocks(blocks, null, bindings, textMeasurer, fontResolver)
         Page(pageNumber, metrics.format, chrome + content)
@@ -610,8 +629,8 @@ private fun drawStaticBlocks(
     .flatMap { drawFrame(it.spec, it.origin, bindings, textMeasurer, fontResolver) }
 
 // Document data of the page setup with the layout-derived page.number / page.total laid over it.
-private fun pageData(data: DataContext?, pageNumber: Int, totalPages: Int): DataContext =
-    (data ?: DataContext.EMPTY).withPage(pageNumber, totalPages)
+private fun pageData(data: DataContext?, pageNumber: Int, totalPages: Int, format: String): DataContext =
+    (data ?: DataContext.EMPTY).withPage(pageNumber, totalPages, format)
 
 private fun borderLineStyle(weight: BorderWeight): LineStyle {
     val widthPt = when (weight) {

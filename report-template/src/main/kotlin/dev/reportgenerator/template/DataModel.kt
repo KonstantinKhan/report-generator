@@ -37,7 +37,7 @@ sealed interface DataType {
 val DATA_ROOTS: List<String> = listOf("doc", "page", "item", "line")
 
 // Layout-derived fields, always declared in every schema.
-val PAGE_FIELDS: Map<String, DataType> = linkedMapOf("number" to DataType.Integer, "total" to DataType.Integer)
+val PAGE_FIELDS: Map<String, DataType> = linkedMapOf("number" to DataType.Integer, "total" to DataType.Integer, "format" to DataType.Str, "formatLabel" to DataType.Str)
 val LINE_FIELDS: Map<String, DataType> = linkedMapOf("number" to DataType.Integer)
 
 class DataSchema(roots: Map<String, DataType.Record> = emptyMap()) {

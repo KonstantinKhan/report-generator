@@ -29,7 +29,7 @@ fun specification(data: SpecificationData, customerRepresentative: Boolean = tru
             FlowTables.build(
                 GostSpecTemplate.PORTRAIT.flowTable, dataContext.schema, data.itemRecords(), GostSpecTemplate.PORTRAIT.flowTablePath,
                 appendix = data.variantAppendix(), notes = data.kitNoteTail(), kits = data.kitsFlow()
-            )
+            ).copy(keepRecordsTogether = true)
         )
     }
 }

@@ -232,14 +232,12 @@ blocks:
       rowHeight: 8
       fill: blank
       remainder: gap
-      # "№ строки": every physical line of a data record and of the blank separator row between the records is
-      # numbered, one running counter (scope: table). Blank filler rows of the empty remainder and the group
-      # titles/spacers/totals are not numbered: totals carry their own flag (IrTotalRow.numbered).
-      lines: { start: 1, scope: table }
+      # Count every physical line below the header, including titles and spacers.
+      lines: {start: 1, scope: table, fill: true, structural: true}
       keep: { titleChain: true }
       styles:
-        head: { base: tableHeader, size: 7 }
-        small: { base: tableHeader, size: 4.5 }
+        head: { base: tableHeader, size: 5 }
+        small: tableHeader
         data: tableText
         group: { base: groupHeader, underline: true }
       groupBy:

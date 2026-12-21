@@ -6,10 +6,29 @@ import dev.reportgenerator.ir.FontFamilies
 import dev.reportgenerator.ir.FrameCell
 import dev.reportgenerator.ir.Styles
 import dev.reportgenerator.ir.TextOrientation
+import dev.reportgenerator.template.FlowLines
+import dev.reportgenerator.template.lineNumberColumn
 import kotlin.test.Test
 import kotlin.test.assertEquals
 
 class FrameSpecsTest {
+    @Test
+    fun `specifications use item positions while the specification list numbers every line`() {
+        for (sheet in listOf(GostSpecTemplate.PORTRAIT, GostSpecTemplate.GROUP_LANDSCAPE)) {
+            val table = sheet.flowTable
+            assertEquals(null, table.lineNumberColumn())
+            assertEquals("\${item.position}", table.rowCells.getValue("position").bind)
+            assertEquals(8.0, table.rowHeight)
+        }
+        val list = GostSpecTemplate.LIST_LANDSCAPE.flowTable
+        assertEquals("number", list.lineNumberColumn())
+        assertEquals(FlowLines(fill = true, structural = true), list.lines)
+        assertEquals(8.0, list.rowHeight)
+        assertEquals(3.5, Styles.tableHeader.fontSizeMm)
+        assertEquals(3.5, Styles.tableText.fontSizeMm)
+        assertEquals(3.5, Styles.groupHeader.fontSizeMm)
+    }
+
 
     @Test
     fun `first page stamp is 185 by 40mm`() {
@@ -79,7 +98,7 @@ class FrameSpecsTest {
 
     @Test
     fun `below-frame notes are borderless and centered at the requested distance from the sheet edge`() {
-        val cells = FrameSpecs.SPECIFICATION.belowFrameNotes.cells.filterIsInstance<FrameCell.Constant>()
+        val cells = FrameSpecs.SPECIFICATION.belowFrameNotes.cells
         assertEquals(2, cells.size)
         cells.forEach {
             assertEquals(BorderWeight.NONE, it.borders.top)
@@ -91,11 +110,11 @@ class FrameSpecsTest {
         // belowFrameOrigin anchors the block's right edge at the sheet's right edge, so a cell's
         // distance from that edge is (spec.width - cell.rect.x - cell.rect.width/2).
         val specWidth = FrameSpecs.SPECIFICATION.belowFrameNotes.size.width
-        fun distanceFromSheetEdge(cell: FrameCell.Constant) =
+        fun distanceFromSheetEdge(cell: FrameCell) =
             specWidth - cell.rect.x - cell.rect.width / 2
 
-        val kopirovan = cells.single { it.text == "Копировал" }
-        val format = cells.single { it.text == "Формат" }
+        val kopirovan = cells.single { it is FrameCell.Constant && it.text == "Копировал" }
+        val format = cells.single { it is FrameCell.Dynamic && it.path == "page.formatLabel" }
         assertEquals(90.mm, distanceFromSheetEdge(kopirovan))
         assertEquals(30.mm, distanceFromSheetEdge(format))
     }

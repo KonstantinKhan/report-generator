@@ -173,13 +173,12 @@ blocks:
   # (borderless; centres 90mm and 30mm from the sheet's right edge). Anchored to the SHEET corner.
   - id: belowFrame
     type: table
-    when: first
     reserves: true
     borders: none
     columns: [10, 40, 25, 30, 15]
     rows:
       - height: 5
-        cells: [~, {text: "Копировал", align: center}, ~, {text: "Формат", align: center}, ~]
+        cells: [~, {text: "Копировал", align: center}, ~, {bind: "${page.formatLabel}", align: center}, ~]
     attach: {self: bottomRight, to: sheet.bottomRight}
 
   # The main (flow) table: the paginated body of the specification, filling the flow region. YAML says WHAT is

@@ -296,7 +296,7 @@ L 8465 25200 20535 25200 w=71 Color(r=0, g=0, b=0)
 L 8500 24365 8500 25235 w=71 Color(r=0, g=0, b=0)
 T "ИНД-1" 13636 24380 1728 840 gost-type-a-italic 19.84251968503937 i=false HORIZONTAL
 T "Копировал" 11241 29240 1518 420 gost-type-a-italic 9.921259842519685 i=false HORIZONTAL
-T "Формат" 17427 29240 1145 420 gost-type-a-italic 9.921259842519685 i=false HORIZONTAL
+T "Формат А4" 17159 29240 1682 420 gost-type-a-italic 9.921259842519685 i=false HORIZONTAL
 L 2000 2000 2600 2000 w=25 Color(r=0, g=0, b=0)
 L 2600 2000 2600 2800 w=25 Color(r=0, g=0, b=0)
 L 2000 2800 2600 2800 w=25 Color(r=0, g=0, b=0)

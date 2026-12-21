@@ -37,13 +37,17 @@ data class IrTable(
     // rowHeight != null only: total rows after the last group / row, before the blank fill (see IrTotalRow).
     val footer: List<IrTotalRow> = emptyList(),
     // rowHeight != null only: number the physical rows of the data records (see IrLineNumbers).
-    val lineNumbers: IrLineNumbers? = null
+    val lineNumbers: IrLineNumbers? = null,
+    // Prefer moving a wrapped record to splitting it between sheets.
+    val keepRecordsTogether: Boolean = false,
+    // These columns stack successive occurrences independently of wrapped name and note cells.
+    val occurrenceColumns: IntRange? = null
 ) : IrElement
 
 // Line numbering of a fixed-rowHeight table, done by the layout (the number depends on how the text wraps, so it
 // cannot be known when the rows are built). Every PHYSICAL row of a data record (IrGroup.rows / IrRow, all the lines a
 // wrapped record occupies) gets the next number in the cell of column `column`, in document order across pages; group
-// title rows, spacers and total rows are not numbered and do not advance the counter. `start` = the first number (of
+// titles, spacers and totals count only with numberStructural or a numbered total. `start` = the first number (of
 // the table, or of every page with PAGE). `fillBlank`: the blank filler rows (IrTable.fillBlank) are numbered too, in
 // the same sequence; style / align are those of the numbered cell (the filler has no row cell of its own).
 data class IrLineNumbers(

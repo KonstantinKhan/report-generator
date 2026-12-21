@@ -295,7 +295,7 @@ L 41500 24365 41500 25235 w=71 Color(r=0, g=0, b=0)
 L 29465 25200 41535 25200 w=71 Color(r=0, g=0, b=0)
 L 29500 24365 29500 25235 w=71 Color(r=0, g=0, b=0)
 T "Копировал" 32241 29240 1518 420 gost-type-a-italic 9.921259842519685 i=false HORIZONTAL
-T "Формат" 38427 29240 1145 420 gost-type-a-italic 9.921259842519685 i=false HORIZONTAL
+T "Формат А3" 38171 29240 1658 420 gost-type-a-italic 9.921259842519685 i=false HORIZONTAL
 L 2000 2000 2600 2000 w=25 Color(r=0, g=0, b=0)
 L 2600 2000 2600 2800 w=25 Color(r=0, g=0, b=0)
 L 2000 2800 2600 2800 w=25 Color(r=0, g=0, b=0)
@@ -1215,6 +1215,8 @@ L 1265 26700 2035 26700 w=71 Color(r=0, g=0, b=0)
 L 2000 26665 2000 29235 w=71 Color(r=0, g=0, b=0)
 L 1265 29200 2035 29200 w=71 Color(r=0, g=0, b=0)
 L 1300 26665 1300 29235 w=71 Color(r=0, g=0, b=0)
+T "Копировал" 32241 29240 1518 420 gost-type-a-italic 9.921259842519685 i=false HORIZONTAL
+T "Формат А3" 38171 29240 1658 420 gost-type-a-italic 9.921259842519685 i=false HORIZONTAL
 L 2000 2000 2600 2000 w=25 Color(r=0, g=0, b=0)
 L 2600 2000 2600 2800 w=25 Color(r=0, g=0, b=0)
 L 2000 2800 2600 2800 w=25 Color(r=0, g=0, b=0)

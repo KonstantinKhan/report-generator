@@ -200,12 +200,23 @@ class SpecificationListDataTest : ShouldSpec({
         }
     }
 
-    should("take the root's specification as the parent of the objects at the first level") {
-        val child = unit(PdmNodeKind.Assembly, "СБ.01")
-        val data = root(link(child, 1.0), designation = "ИЗД.001.000", specDesignation = "ИЗД.00 СП")
+    should("omit the root designation for direct assemblies and kits but keep nested parents") {
+        val nested = unit(PdmNodeKind.Kit, "КМ.02")
+        val child = unit(PdmNodeKind.Assembly, "СБ.01", link(nested, 2.0))
+        val kit = unit(PdmNodeKind.Kit, "КМ.01")
+        val data = root(link(child, 6.0), link(kit, 1.0), designation = "ИЗД.001.000", specDesignation = "ИЗД.00 СП")
             .toSpecificationListData()
 
-        rowOf(data, "СБ.01").parents.map { it.designation } shouldContainExactly listOf("ИЗД.00 СП")
+        val direct = rowOf(data, "СБ.01")
+        direct.parents.single().designation shouldBe ""
+        direct.parents.single().quantity shouldBe 6.0
+        direct.total shouldBe 6.0
+        val directKit = rowOf(data, "КМ.01")
+        directKit.parents.single().designation shouldBe ""
+        directKit.parents.single().quantity shouldBe 1.0
+        directKit.total shouldBe 1.0
+        rowOf(data, "КМ.02").parents.single().designation shouldBe "СБ.01"
+        rowOf(data, "КМ.02").total shouldBe 12.0
         data.documentDesignation shouldBe "ИЗД.001.000 ВС"
     }
 

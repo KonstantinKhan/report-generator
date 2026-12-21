@@ -134,13 +134,15 @@ fun PdmNode.toSpecificationListData(): SpecificationListData {
                             baseNote = specification.attributes[AttributeKey.Note].textOrNull(),
                         )
                     }
+                    // Direct assemblies and kits keep their quantities but omit the head designation in ВС.
+                    val parentLabel = if (node.id == this.id) "" else label
                     if (replacementText != null) {
-                        if (label != null) builder.addParent(label, null, node.id.asInt(), edgeIndex)
+                        if (parentLabel != null) builder.addParent(parentLabel, null, node.id.asInt(), edgeIndex)
                         builder.replacementNotes += "${formatQuantity(quantity, false)} шт. $replacementText"
                         builder.replacement = true
                         builder.total = null
                     } else {
-                        if (label != null) builder.addParent(label, quantity, node.id.asInt(), edgeIndex, cumulativeQuantity)
+                        if (parentLabel != null) builder.addParent(parentLabel, quantity, node.id.asInt(), edgeIndex, cumulativeQuantity)
                         if (!builder.replacement) builder.total = (builder.total ?: 0.0) + cumulativeQuantity
                     }
                 }

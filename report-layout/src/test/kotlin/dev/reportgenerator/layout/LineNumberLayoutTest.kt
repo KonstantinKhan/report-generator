@@ -81,6 +81,20 @@ class LineNumberLayoutTest {
             .map { it.text }
 
     @Test
+    fun `move a wrapped specification item as a whole when only two lines remain`() {
+        val doc = layOut(table(List(9) { row("x") } + row(long)).copy(keepRecordsTogether = true))
+        assertEquals(List(9) { "x" }, names(doc, 1))
+        assertEquals(long.split(" "), names(doc, 2))
+    }
+
+    @Test
+    fun `a record taller than a sheet keeps every line`() {
+        val lines = (1..16).map { "item$it" }
+        val doc = layOut(table(listOf(row(lines.joinToString("\n")))).copy(keepRecordsTogether = true))
+        assertEquals(lines, names(doc, 1) + names(doc, 2))
+    }
+
+    @Test
     fun `every physical line of a wrapped record is numbered`() {
         val doc = layOut(table(listOf(row("a"), row(long), row("b"))))
 

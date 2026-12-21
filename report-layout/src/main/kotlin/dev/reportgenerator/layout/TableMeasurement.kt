@@ -66,7 +66,8 @@ data class BorderedRowBlock(
     val rowHeight: Length,
     override val constraints: LayoutConstraints,
     override val path: String,
-    val numbered: Boolean = false
+    val numbered: Boolean = false,
+    val continuesRecord: Boolean = false
 ) : LayoutBlock {
     override val height: Length get() = rowHeight
 }
@@ -183,8 +184,10 @@ fun blankBorderedRow(columns: List<IrColumn>, offsets: List<Length>, rowHeight: 
     )
 
 // The block with `number` written into the cell of column index `column` (IrLineNumbers: style / align of the row cell stay).
-internal fun BorderedRowBlock.withLineNumber(column: Int, number: Long): BorderedRowBlock =
-    copy(cells = cells.mapIndexed { i, cell -> if (i == column) cell.copy(text = number.toString()) else cell })
+internal fun BorderedRowBlock.withLineNumber(column: Int, number: Long, numbers: IrLineNumbers): BorderedRowBlock =
+    copy(cells = cells.mapIndexed { i, cell ->
+        if (i == column) cell.copy(text = number.toString(), style = numbers.style, align = numbers.align) else cell
+    })
 
 // A blank filler row whose cell `column` shows `number` (IrLineNumbers.fillBlank).
 internal fun numberedFillerRow(
@@ -303,7 +306,8 @@ private fun buildBorderedBlocks(
     // `numbered`: the lines of a data record (IrLineNumbers); titles and totals pass false.
     fun physicalRowBlocks(row: IrRow, path: String, numbered: Boolean = false): List<BorderedRowBlock> =
         splitRowIntoPhysicalRows(row, table.columns, textMeasurer).mapIndexed { lineIndex, cells ->
-            BorderedRowBlock(cells, table.columns, offsets, rowHeight, row.constraints, "$path/Line[$lineIndex]", numbered)
+            BorderedRowBlock(cells, table.columns, offsets, rowHeight, row.constraints, "$path/Line[$lineIndex]", numbered,
+                continuesRecord = table.keepRecordsTogether && numbered && lineIndex > 0)
         }
 
     // The physical rows of a footer, each one a plain bordered row. A total is numbered when the template numbers
@@ -333,6 +337,56 @@ private fun buildBorderedBlocks(
         )
         val titleBlocks = physicalRowBlocks(titleRow, "$path/SubTitle")
         return (if (title.keepWithRows) titleBlocks.map { it.copy(constraints = it.constraints.copy(keepWithNext = true)) } else titleBlocks) + data
+    }
+
+    // Keep designation and quantities in lockstep. Wrapped names and notes use their
+    // own columns and must not insert blank lines between occurrences.
+    fun groupRecords(rows: List<IrRow>, path: String): List<BorderedRowBlock> {
+        val range = table.occurrenceColumns
+            ?: return rows.flatMapIndexed { i, row -> recordBlocks(row, "$path/Row[$i]") }
+        require(!range.isEmpty() && range.first > 0 && range.last < table.columns.size)
+        val result = mutableListOf<BorderedRowBlock>()
+        var i = 0
+        while (i < rows.size) {
+            val start = i++
+            val first = rows[start]
+            val recordPath = "$path/Row[$start]"
+            while (i < rows.size && rows[i].cells.take(range.first).all { it.text.isEmpty() } &&
+                rows[i].cells.slice(range).any { it.text.isNotEmpty() }) i++
+            if (i == start + 1) {
+                result += recordBlocks(first, recordPath)
+                continue
+            }
+            val lines = mutableListOf<MutableList<IrCell>>()
+            val empty = first.cells.map { it.copy(text = "", manualLines = null) }
+            fun place(row: IrRow, columns: IntRange, offset: Int): Int {
+                val wrapped = splitRowIntoPhysicalRows(IrRow(row.cells.slice(columns)), table.columns.slice(columns), textMeasurer)
+                wrapped.forEachIndexed { line, cells ->
+                    while (lines.size <= offset + line) lines += empty.toMutableList()
+                    cells.forEachIndexed { col, cell -> lines[offset + line][columns.first + col] = cell }
+                }
+                return offset + wrapped.size
+            }
+            place(first, 0 until range.first, 0)
+            val notes = range.last + 1 until table.columns.size
+            var next = 0
+            var nextNote = 0
+            for (row in rows.subList(start, i)) {
+                if (notes.any { row.cells[it].text.isNotEmpty() }) {
+                    nextNote = place(row, notes, maxOf(next, nextNote))
+                }
+                next = place(row, range, next)
+            }
+            // Put the total directly below the last quantity, even alongside a long note.
+            val lastOccurrence = next - 1
+            for (total in rows[i - 1].footer) next = place(IrRow(total.cells), range, next)
+            lines.forEachIndexed { line, cells ->
+                val bind = line in lastOccurrence until next - 1
+                result += BorderedRowBlock(cells, table.columns, offsets, rowHeight,
+                    first.constraints.copy(keepWithNext = bind), "$recordPath/Line[$line]", numbered = true)
+            }
+        }
+        return result
     }
 
     table.content.forEachIndexed { elementIndex, element ->
@@ -374,7 +428,7 @@ private fun buildBorderedBlocks(
                         .copy(numbered = numberStructural)
                 }
 
-                val rowBlocks = element.rows.flatMapIndexed { rowIndex, row -> recordBlocks(row, "$headerPath/Row[$rowIndex]") }
+                val rowBlocks = groupRecords(element.rows, headerPath)
 
                 val prefix = blanksBefore + headerBlocks + blanksAfter
                 val footer = footerBlocks(element.footer, headerPath)

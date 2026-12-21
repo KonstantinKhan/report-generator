@@ -143,13 +143,12 @@ blocks:
   # is 5 mm, the block is 5 mm high: it fits exactly. Anchored to the SHEET corner.
   - id: belowFrame
     type: table
-    when: first
     reserves: true
     borders: none
     columns: [10, 40, 25, 30, 15]
     rows:
       - height: 5
-        cells: [~, {text: "Копировал", align: center}, ~, {text: "Формат", align: center}, ~]
+        cells: [~, {text: "Копировал", align: center}, ~, {text: "Формат А3", align: center}, ~]
     attach: {self: bottomRight, to: sheet.bottomRight}
 
   # The main (flow) table of the specification list: the paginated body, filling the flow region (395 x 287 frame).
@@ -166,11 +165,8 @@ blocks:
       fill: blank                  # cover each page down to the frame with blank bordered rows
       remainder: {first: gap, rest: stretch}
       keep: {titleChain: true}     # spacers + title + first data line are never split by a page break
-      # "№ строки": the engine numbers every physical line of a data record, every blank separator row between the
-      # records (a plain IrRow) and every blank filler row down to the frame (fill), one running counter through the
-      # groups and the pages (scope: table). Group titles and the totals are not numbered: a substantive total carries
-      # its own flag (IrTotalRow.numbered).
-      lines: {start: 1, scope: table, fill: true}
+      # Count every physical line below the header, including titles and spacers.
+      lines: {start: 1, scope: table, fill: true, structural: true}
       styles: {head: tableHeader, data: tableText, groupTitle: groupHeader}
       # Sections: the assembly units, then the kits (a section without rows makes no group: skipEmpty).
       groupBy:
